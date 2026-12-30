@@ -36,6 +36,9 @@
                 <button type="button" class="bt claro" data-melhores>Achar os melhores lugares</button>
             </div>
             <p data-sem-grupo role="status" hidden></p>
+            <div class="calor"><button type="button" class="bt claro" data-calor aria-pressed="false">Ver melhores lugares</button>
+                <div data-legenda-calor role="status" hidden><span class="so-leitor">Cada poltrona livre do mapa agora diz como é a vista.</span>
+                    <span class="escala"><span><i data-nivel="1"></i>Fraca</span><span><i data-nivel="2"></i>Regular</span><span><i data-nivel="3"></i>Boa</span><span><i data-nivel="4"></i>Ótima</span></span></div></div>
             <svg th:replace="~{fragments/partes :: icones}"></svg>
             <div class="quadro"><div class="mapa" role="group" aria-label="Mapa de poltronas">
                 <div class="tela">Tela</div>
@@ -45,7 +48,7 @@
                     <th:block th:each="n : ${ {6,7,8,9,10} }"><th:block th:replace="~{fragments/partes :: lugar(${fila + n}, ${n})}"></th:block></th:block>
                 </th:block>
             </div></div>
-            <div class="legenda"><span><i></i>Livre</span><span><i class="esc"></i>Sua escolha</span><span><i class="ocu"></i>Ocupada</span><th:block th:if="${!especiais.empty}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cadeirante"/></svg>Cadeirante</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-acompanhante"/></svg>Acompanhante</span></th:block><button type="button" class="bt claro mini" data-ampliar-mapa aria-pressed="false" hidden>Ampliar mapa</button></div>
+            <div class="legenda"><span class="livre"><i></i>Livre</span><span><i class="esc"></i>Sua escolha</span><span><i class="ocu"></i>Ocupada</span><th:block th:if="${!especiais.empty}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cadeirante"/></svg>Cadeirante</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-acompanhante"/></svg>Acompanhante</span></th:block><button type="button" class="bt claro mini" data-ampliar-mapa aria-pressed="false" hidden>Ampliar mapa</button></div>
             <input th:if="${user != null}" type="hidden" name="sessaoId" th:value="${sessao.id}">
             <input type="hidden" name="assentos" th:value="${escolhidos}">
             <div class="fechar">

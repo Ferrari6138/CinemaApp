@@ -24,6 +24,15 @@ export function nota(assento) {
   return Math.max(0, 1 - Math.abs(m.angulo - 40) / 45 - m.lado / 60);
 }
 
+/** Quatro degraus da nota, de 1 (fraca) a 4 (ótima), para o mapa de calor. */
+export function nivel(assento) {
+  const n = nota(assento);
+  return n >= .8 ? 4 : n >= .68 ? 3 : n >= .5 ? 2 : 1;
+}
+
+/** Da vista mais fraca à melhor. As mesmas cores estão em cinema.css, no mapa em HTML. */
+export const CALOR = [null, '#ffe3dc', '#f7a08f', '#e2543c', '#b3200b'];
+
 /** Símbolos dos lugares acessíveis em uma grade de 24 por 24, iguais aos de partes.html. */
 export const SIMBOLOS = {
   cadeirante: 'M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 13v-2c-1.5 0-3.1-.8-4.1-1.8l-1.3-1.5c-.4-.4-.9-.7-1.5-.7-1.2 0-2.1 1-2.1 2.1V15c0 1.1.9 2 2 2h5v5h2v-5.5c0-1.1-.9-2-2-2h-3v-3.4c1.3 1 3.2 1.9 5 1.9zM12.8 18a3 3 0 1 1-3.8-3.8v-2.1a5 5 0 1 0 5.9 5.9z',
@@ -171,7 +180,8 @@ export async function imagemDaTela(filme) {
 
 /**
  * Sala de cinema em escala.
- * op: {filme, assentos: [ids], ocupados: Set, escolhidos: Set, especiais: Map(id, tipo), aoTocar(id), aoMudarVista(id|null)}
+ * op: {filme, assentos: [ids], ocupados: Set, escolhidos: Set, especiais: Map(id, tipo), calor, aoTocar(id), aoMudarVista(id|null)}
+ * calor é lido a cada atualizar(): ligado, pinta as poltronas livres pela qualidade da vista
  */
 export async function sala(alvo, op) {
   await carregarFonte();
@@ -269,7 +279,7 @@ export async function sala(alvo, op) {
     ids.forEach((id, i) => {
       const q = posicao(id), oc = op.ocupados.has(id), sel = op.escolhidos.has(id);
       const tipo = especiais.get(id), k = comVaga.indexOf(id);
-      cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : tipo ? '#fffdf6' : '#f28fa5');
+      cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5');
       if (k < 0) { const n = comPoltrona.indexOf(id); poltronas.setMatrixAt(n, m4.makeTranslation(q.x, q.y + altura[i], q.z)); poltronas.setColorAt(n, cor); }
       else {
         vagas.setMatrixAt(k, m4.makeTranslation(q.x, q.y, q.z)); vagas.setColorAt(k, cor);

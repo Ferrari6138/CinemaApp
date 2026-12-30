@@ -1,5 +1,5 @@
 import {THREE, COR, tela, carregarFonte} from './base.js';
-import {MEDIDAS, posicao, enquadrar, imagemDaTela, simbolo, trechos, placa} from './sala.js';
+import {MEDIDAS, CALOR, posicao, enquadrar, imagemDaTela, nivel, simbolo, trechos, placa} from './sala.js';
 
 /**
  * A mesma sala desenhada em canvas comum, para aparelhos sem WebGL ou quando a placa de vídeo falha.
@@ -77,7 +77,7 @@ export async function salaPlana(alvo, op) {
           g.fillStyle = '#2a1a16'; g.beginPath(); g.arc(cx, cy, larg * .23, 0, 7); g.fill();
         }
         const tipo = especiais.get(id);
-        g.fillStyle = sel ? COR.amarelo : oc ? '#2c5f55' : vista ? '#8d5468' : tipo ? '#fffdf6' : '#f28fa5';
+        g.fillStyle = sel ? COR.amarelo : oc ? '#2c5f55' : vista ? '#8d5468' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5';
         g.beginPath(); g.roundRect(x1, t, larg, b - t, tipo === 'cadeirante' ? larg * .08 : [larg * .2, larg * .2, larg * .08, larg * .08]); g.fill();
         g.strokeStyle = '#00000038'; g.lineWidth = Math.max(1, larg * .03); g.stroke();
         if (!oc) alvos.push([id, x1 / k, t / k, x2 / k, b / k]);

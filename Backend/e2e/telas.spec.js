@@ -176,6 +176,22 @@ test('sala em 3D fica abaixo de 80 mil triângulos por quadro', async ({page}) =
   expect(n).toBeGreaterThan(20_000); expect(n).toBeLessThan(80_000);
 });
 
+test('mapa de calor: começa desligado, tem legenda e texto, e volta ao normal', async ({page}) => {
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  const botao = page.getByRole('button', {name: 'Ver melhores lugares'}), legenda = page.locator('[data-legenda-calor]'), f4 = page.locator('[data-seat=F4]');
+  await expect(botao).toHaveAttribute('aria-pressed', 'false');
+  await expect(legenda).toBeHidden(); expect(await page.locator('.lugar[data-nivel]').count()).toBe(0);
+  await botao.click();
+  await expect(legenda).toContainText('Ótima');
+  if (await f4.isEnabled()) await expect(f4).toHaveAttribute('aria-label', 'Poltrona F4, vista ótima');
+  expect(await page.locator('.lugar:disabled[data-nivel],.lugar[data-especial][data-nivel]').count()).toBe(0);
+  await semSobra(page, 'mapa de calor'); await toques(page, 'mapa de calor');
+  await botao.click();
+  await expect(legenda).toBeHidden(); expect(await page.locator('.lugar[data-nivel]').count()).toBe(0);
+  if (await f4.isEnabled()) await expect(f4).toHaveAttribute('aria-label', 'Poltrona F4');
+});
+
 for (const webgl of [true, false]) {
   test(`compra completa ${webgl ? 'com' : 'sem'} WebGL`, async ({page}) => {
     const erros = [];

@@ -88,6 +88,20 @@ const Cinema = (() => {
       escolhidos.clear(); grupo.forEach(g => escolhidos.add(g));
       const meio = grupo[n >> 1]; cena.sentar(meio); mostrar(); ler(meio);
     });
+    // mapa de calor: pinta as poltronas livres pela nota da vista, no mapa e na cena
+    const calor = um('[data-calor]'), rotulos = new Map(botoes.map(b => [b, b.getAttribute('aria-label')])), VISTAS = ['', 'vista fraca', 'vista regular', 'vista boa', 'vista ótima'];
+    calor?.addEventListener('click', async () => {
+      try { await carregarCenas(); } catch { calor.disabled = true; calor.textContent = 'Melhores lugares indisponíveis'; return; }
+      const liga = calor.getAttribute('aria-pressed') !== 'true';
+      calor.setAttribute('aria-pressed', liga); um('[data-legenda-calor]').hidden = !liga; op.calor = liga;
+      for (const b of botoes) {
+        if (b.disabled || especiais.has(b.dataset.seat)) continue;
+        const n = Cine3D.nivel(b.dataset.seat);
+        if (liga) b.dataset.nivel = n; else delete b.dataset.nivel;
+        b.setAttribute('aria-label', rotulos.get(b) + (liga ? ', ' + VISTAS[n] : ''));
+      }
+      cena.atualizar();
+    });
     verSala.addEventListener('click', () => { cena.geral(); ler(null); });
     // em pé, a cena encolhe para uma faixa quando a pessoa rola até o mapa, e um botão a traz de volta
     const palco = um('.palco'), ampliar = um('[data-ampliar]');
@@ -123,7 +137,7 @@ const Cinema = (() => {
       raiz.addEventListener('submit', () => sessionStorage.removeItem(chave));
     } catch { /* navegação sem armazenamento */ }
     guardar = () => { try { sessionStorage.setItem(chave, campo.value); } catch { /* idem */ } };
-    const op = {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, especiais, aoTocar: tocar};
+    const op = {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, especiais, calor: false, aoTocar: tocar};
     mostrar(); ler(null);
     const area = um('.cena');
     area.classList.add('carregando');

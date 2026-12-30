@@ -148,6 +148,13 @@ form.filtros{flex-wrap:nowrap}form.filtros select{width:auto}
 .lugar svg{width:62%;aspect-ratio:1;fill:currentColor;display:block}
 .legenda svg{width:22px;height:22px;padding:2px;fill:var(--tinta);background:var(--branco);border-radius:4px}
 .declaro{grid-column:1/-1;font-size:.92rem;line-height:1.3;padding-bottom:4px}.verde input[type=checkbox]{accent-color:var(--amarelo)}
+/* mapa de calor, da vista fraca à ótima; as cores são as de CALOR em sala.js */
+.sala:has([data-calor][aria-pressed=true]) .legenda .livre{display:none}
+[data-nivel="1"]{background:#ffe3dc!important}[data-nivel="2"]{background:#f7a08f!important}[data-nivel="3"]{background:#e2543c!important}[data-nivel="4"]{background:#b3200b!important}
+.lugar[data-nivel="4"]{color:#fff;box-shadow:inset 0 0 0 2px #fff}.legenda i[data-nivel="4"],.escala i[data-nivel="4"]{box-shadow:inset 0 0 0 2px #fff}
+.lugar[data-nivel][aria-pressed=true]{background:var(--amarelo)!important;color:var(--tinta);box-shadow:0 0 0 2px #fff}
+.calor{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}.calor .bt[aria-pressed=true]{background:var(--branco);color:var(--tinta);border-color:var(--branco)}
+.escala{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:.92rem}.escala span{display:flex;gap:6px;align-items:center}.escala i{width:16px;height:16px;border-radius:5px 5px 2px 2px}
 @media(hover:hover){.lugar:hover:enabled:not([aria-pressed=true]){background:#ffb5c5}}
 .lugar[aria-pressed=true]{background:var(--amarelo);box-shadow:0 0 0 2px #fff}
 .lugar:disabled{background:#1f4d45;color:#8fb5ac;cursor:not-allowed}
