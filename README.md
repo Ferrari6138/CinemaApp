@@ -12,7 +12,10 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 
 - Ver a programação por dia, gênero e nome, sem precisar de conta
 - Sentar virtualmente em qualquer poltrona e ver a tela daquele lugar, com a distância em metros
-- Pedir os melhores lugares juntos para o grupo
+- Pedir os melhores lugares juntos para o grupo ou pintar a sala pela qualidade da vista
+- Saber se a sessão é dublada, legendada ou com áudio original
+- Reservar lugar de cadeirante e acompanhante, com símbolo e nome no mapa e no 3D
+- Ver as próximas estreias no Brasil, buscadas todo dia no TMDB
 - Escolher a poltrona antes de entrar na conta, sem perder a escolha
 - Pagar com um Pix de teste, com dez minutos de poltrona guardada
 - Receber o ingresso com QR Code, imprimir ou pôr na agenda
@@ -21,7 +24,7 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 
 - Acompanhar ocupação, receita e reservas por dia
 - Conferir ingressos pela câmera do celular e impedir que o mesmo ingresso entre duas vezes
-- Cuidar de filmes, sessões, cinemas e usuários
+- Cuidar de filmes, sessões, cinemas, usuários e dos lugares acessíveis de cada sala
 - Importar filmes do TMDB com a classificação indicativa brasileira e completar a programação sozinho
 
 ![Vista da tela a partir da poltrona escolhida](docs/sala.jpg)
@@ -40,11 +43,14 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 | Código malicioso na página | Content Security Policy sem nenhum código embutido. Um teste varre todas as telas. |
 | Arquivo perigoso disfarçado de foto | Toda imagem é aberta e regravada como JPEG com nome sorteado, o que também apaga a localização da foto. |
 | Privacidade (LGPD) | Sem rastreadores. A pessoa baixa os próprios dados e exclui a conta, e as vendas ficam anônimas. |
+| Celular fraco ou sem 3D | A cena perde resolução e materiais aos poucos para manter a fluidez. Sem WebGL, ou se a placa de vídeo cair, um desenho plano da mesma sala assume sem perder a escolha. |
+| Mudar o banco sem perder dados | Migrações com Flyway, que também adotam bancos criados antes dele. O Hibernate só confere o esquema. |
+| Lugar acessível para quem precisa | A pessoa confirma que o grupo precisa do lugar, e o servidor recusa a reserva sem isso. A confirmação não é guardada. |
 | 3D para todo mundo | O mapa comum da sala funciona por teclado e leitor de tela. O 3D respeita a preferência por menos movimento e tem botão de pausa. |
 
 ## Tecnologias
 
-Java 21, Spring Boot 3.4 (MVC, Security, Session JDBC, Data JPA), PostgreSQL, Thymeleaf, Three.js, ZXing, JUnit 5 e GitHub Actions.
+Java 21, Spring Boot 3.4 (MVC, Security, Session JDBC, Data JPA), PostgreSQL, Flyway, Thymeleaf, Three.js, ZXing, JUnit 5, Playwright e GitHub Actions.
 
 ## Rodar no seu computador
 
@@ -77,6 +83,16 @@ Em um site aberto, defina `SENHA_ADMIN` e `SENHA_CLIENTE` antes da primeira exec
 mvn test   # usa um banco em memória, sem configurar nada
 ```
 
+Os testes de tela abrem o app em 12 tamanhos, do celular de 320 px ao computador, no Chromium e no WebKit, e fazem a compra completa com e sem WebGL. Com o app rodando e o banco recém-criado:
+
+```bash
+cd Backend/e2e && npm ci && npx playwright install && npx playwright test
+```
+
+### Banco de dados
+
+O esquema fica em `Backend/src/main/resources/db/migration`. Para mudá-lo, crie o próximo arquivo (`V5__descricao.sql`) e nunca edite um que já foi publicado.
+
 ### Cenas em 3D
 
 O código fica em `Backend/frontend/src`. O arquivo pronto já está no repositório; para gerar de novo:
@@ -94,7 +110,7 @@ cd Backend/frontend && npm ci && npm run build
 | `APP_BASE_URL` | Endereço público do site, usado no link do email |
 | `COOKIE_SECURE` | `true` quando o site usa HTTPS |
 | `SENHA_ADMIN`, `SENHA_CLIENTE` | Senhas das contas iniciais |
-| `TMDB_API_KEY` | Importação de filmes do TMDB (opcional) |
+| `TMDB_API_KEY` | Filmes em cartaz e próximas estreias do TMDB (opcional) |
 | `UPLOAD_DIR` | Pasta das imagens enviadas |
 | `APP_FUSO` | Fuso horário do cinema (padrão `America/Sao_Paulo`) |
 | `RESERVA_MINUTOS_PARA_PAGAR` | Tempo de poltrona guardada (padrão 10) |
@@ -108,7 +124,9 @@ Backend/
 ├── src/main/java/com/cinemaapp/   config, controllers, models, repository, security, service
 ├── src/main/resources/templates/  telas
 ├── src/main/resources/static/     estilo, fontes, código do navegador e licenças
-└── src/test/                      testes
+├── src/main/resources/db/migration/  mudanças do banco
+├── src/test/                      testes
+└── e2e/                           testes de tela em celular, tablet e computador
 ```
 
 ## Créditos
