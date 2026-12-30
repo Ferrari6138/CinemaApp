@@ -131,7 +131,7 @@ const Cinema = (() => {
     }
 
     // abrir ou fechar um dobrável pode recarregar a página: a escolha volta sozinha
-    const chave = 'poltronas:' + location.pathname;
+    const chave = 'poltronas:' + location.pathname + location.hash;
     try {
       if (!escolhidos.size) for (const a of (sessionStorage.getItem(chave) || '').split(',')) if (ids.includes(a) && !ocupados.has(a)) escolhidos.add(a);
       raiz.addEventListener('submit', () => sessionStorage.removeItem(chave));
