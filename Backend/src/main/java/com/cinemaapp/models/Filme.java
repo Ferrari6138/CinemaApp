@@ -114,6 +114,8 @@ public class Filme {
 
     public String getDuracaoFormatada() {
         if (duracao == null) return "";
-        return (duracao / 60) + "h " + (duracao % 60) + "min";
+        int horas = duracao / 60, minutos = duracao % 60;
+        if (horas == 0) return minutos + "min";
+        return horas + "h" + (minutos == 0 ? "" : " " + minutos + "min");
     }
 }

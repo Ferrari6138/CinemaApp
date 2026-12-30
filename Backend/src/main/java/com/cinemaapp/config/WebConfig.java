@@ -38,7 +38,6 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
         registry.addViewController("/").setViewName("redirect:/filmes");
-        registry.addViewController("/privacidade").setViewName("privacidade");
         registry.addViewController("/login").setViewName("redirect:/auth/login");
     }
 }

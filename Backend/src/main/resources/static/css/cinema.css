@@ -39,7 +39,7 @@ a{color:inherit}
 .menu summary::after{content:"";width:8px;height:8px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
 .menu[open]>div{position:absolute;right:0;top:calc(100% + 8px);background:var(--branco);border:2px solid var(--tinta);display:grid;min-width:230px;padding:8px;z-index:20}
 .menu button{background:none;border:0;font:inherit;font-weight:600;width:100%;cursor:pointer;color:var(--vermelho)}
-@media(max-width:760px){.topo .miolo{gap:8px 12px}.topo nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto}.topo nav a{flex:none}.busca{flex:1 1 100%}.busca input{width:auto;flex:1}.topo .direita{margin-left:auto}}
+@media(max-width:760px){form.filtros{flex-wrap:wrap!important;width:100%}form.filtros select{width:100%!important}.topo .miolo{gap:8px 12px}.topo nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto}.topo nav a{flex:none}.busca{flex:1 1 100%}.busca input{width:auto;flex:1}.topo .direita{margin-left:auto}}
 
 /* botões */
 .bt{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px 20px;border:2px solid var(--tinta);background:var(--tinta);color:#fff;font-family:inherit;font-weight:700;font-size:1rem;line-height:1.2;text-decoration:none;cursor:pointer;transition:transform .15s,box-shadow .15s;text-align:center}
@@ -70,6 +70,7 @@ a{color:inherit}
 .com-3d .letreiro{display:none}
 
 /* programação em letreiro */
+form.filtros{flex-wrap:nowrap}form.filtros select{width:auto}
 .filtros{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
 .dias{display:flex;gap:6px;overflow-x:auto;padding:4px;margin:-4px}
 .dia{flex:none;display:grid;place-items:center;min-width:64px;min-height:58px;padding:6px 10px;border:2px solid var(--tinta);background:transparent;color:inherit;text-decoration:none;font-family:inherit;font-weight:600;font-size:.85rem;line-height:1.2;cursor:pointer}
@@ -83,6 +84,7 @@ a{color:inherit}
 .programa .cartaz{transition:transform .25s}.programa>li:hover .cartaz{transform:perspective(500px) rotateY(-16deg) scale(1.05)}
 .cartaz{display:block;aspect-ratio:2/3;overflow:hidden;background:var(--verde);color:#fff}
 .cartaz img,.cartaz svg{width:100%;height:100%;object-fit:cover;display:block}
+.programa .cartaz.sem{font-size:.86rem;padding:5%}
 .cartaz.sem{display:grid;place-items:center;text-align:center;padding:8%;font:800 1.1rem/1 var(--titulo);text-transform:uppercase;background:repeating-radial-gradient(circle at 50% 38%,var(--verde) 0 9px,#14786a 9px 18px)}
 .dados{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.95rem}
 .vazio{padding:clamp(28px,6vw,64px);background:var(--branco);text-align:center;display:grid;gap:16px;justify-items:center}
