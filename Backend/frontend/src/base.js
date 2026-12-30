@@ -69,24 +69,33 @@ export function cartaz(filme, l = 400, a = 600) {
 }
 
 /**
- * Baixa a resolução quando a cena fica lenta. Se baixar não ajudar (um celular em economia de
- * energia fica preso em 30 quadros por segundo, por exemplo), devolve a nitidez e para de mexer.
+ * Persegue 60 quadros por segundo. Quando a cena fica abaixo disso, tenta um passo por vez: menos
+ * resolução, materiais simples, menos resolução de novo. O passo que não ajuda é desfeito: um celular
+ * em economia de energia, por exemplo, fica preso em 30 quadros e não ganha nada perdendo qualidade.
  */
-function ritmo(r, medir) {
-  const QUADROS = 40, LENTO = 1000 / 40;
-  let n = 0, soma = 0, antesDeBaixar = 0, resolvido = false;
+function ritmo(r, medir, p) {
+  const QUADROS = 40, LENTO = 1000 / 55;
+  const resolucao = k => { r.setPixelRatio(k); medir(); };
+  const menos = () => { const k = r.getPixelRatio(); if (k <= .75) return null; resolucao(Math.max(.75, k * .75)); return () => resolucao(k); };
+  const simples = () => p.simplificar?.() ?? null;
+  const passos = [menos, simples, menos, menos, menos];
+  let n = 0, soma = 0, anterior = 0, desfazer = null, inuteis = 0;
   return {
     zerar() { n = soma = 0; },
     quadro(ms) {
-      if (resolvido || ms > 1000) return;
+      if (ms > 1000 || (!passos.length && !desfazer)) return;
       soma += ms;
       if (++n < QUADROS && soma < 3000) return;
-      const media = soma / n, atual = r.getPixelRatio(); n = soma = 0;
-      if (antesDeBaixar && media > antesDeBaixar * .9) { r.setPixelRatio(Math.min(atual / .75, devicePixelRatio, 2)); resolvido = true; medir(); return; }
-      antesDeBaixar = 0;
+      const media = soma / n; n = soma = 0;
+      if (desfazer) {
+        if (media > anterior * .92) { desfazer(); if (++inuteis === 2) passos.length = 0; }
+        else inuteis = 0;
+        desfazer = null;
+        return;
+      }
       if (media <= LENTO) return;
-      if (atual <= .75) { resolvido = true; return; }
-      antesDeBaixar = media; r.setPixelRatio(Math.max(.75, atual * .75)); medir();
+      anterior = media;
+      while (passos.length && !desfazer) desfazer = passos.shift()();
     }
   };
 }
@@ -110,15 +119,15 @@ export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
   const io = new IntersectionObserver(e => { p.visivel = e.at(-1).isIntersecting; p.sujo = true; }); io.observe(alvo);
   // a placa de vídeo pode derrubar a cena (aba em segundo plano, memória cheia); o three.js a refaz quando ela volta
   r.domElement.addEventListener('webglcontextlost', e => { if (p.fim) return; e.preventDefault(); p.perdido = true; r.domElement.hidden = true; aoPerder?.(); });
-  r.domElement.addEventListener('webglcontextrestored', () => { if (p.fim) return; p.perdido = false; r.domElement.hidden = false; r.shadowMap.needsUpdate = true; medir(); aoVoltar?.(); });
-  const passo = ritmo(r, medir);
+  r.domElement.addEventListener('webglcontextrestored', () => { if (p.fim) return; p.perdido = false; r.domElement.hidden = false; r.shadowMap.needsUpdate = true; p.aoRefazer?.(); medir(); aoVoltar?.(); });
+  const passo = ritmo(r, medir, p);
   let antes = 0, seguidos = false;
   const quadro = t => {
     if (p.fim) return;
     if (!alvo.isConnected) return p.destruir();
     requestAnimationFrame(quadro);
     if (!p.visivel || document.hidden || p.perdido) { seguidos = false; passo.zerar(); return; }
-    const ms = t - antes, dt = Math.min(.05, ms / 1000); antes = t;
+    const ms = t - antes, dt = Math.min(.1, ms / 1000); antes = t;
     const mexeu = p.aoQuadro?.(t / 1000, dt);
     if (mexeu || p.sujo) { p.sujo = false; r.render(cena, camera); if (seguidos) passo.quadro(ms); seguidos = true; } else seguidos = false;
   };
@@ -128,7 +137,7 @@ export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
     p.fim = true; ro.disconnect(); io.disconnect();
     cena.traverse(o => {
       o.geometry?.dispose();
-      for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); }
+      for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); }
     });
     r.dispose(); r.forceContextLoss(); r.domElement.remove();
   };

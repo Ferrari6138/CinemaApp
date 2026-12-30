@@ -66,11 +66,48 @@ function geometriaPoltrona() {
   ]);
 }
 
-function cortina(l, a, cor) {
+/** Trama fina de veludo e carpete, em relevo. */
+function trama() {
+  const [c, g] = tela(128, 128), d = g.createImageData(128, 128);
+  for (let i = 0; i < 128 * 128; i++) { const v = 110 + ((i * 7919 + (i >> 7) * 104729) % 97) + (i % 2 ? 18 : 0); d.data.set([v, v, v, 255], i * 4); }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t;
+}
+
+function tabuas() {
+  const [c, g] = tela(512, 128);
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = ['#6b3525', '#743b2a', '#623022', '#7b4130'][i * 3 % 4]; g.fillRect(0, i * 16, 512, 16);
+    g.fillStyle = '#3a1a12'; g.fillRect(0, i * 16, 512, 1); g.fillRect(i * 137 % 512, i * 16, 1, 16);
+  }
+  return textura(c);
+}
+
+/** Mancha de luz que se soma à superfície: a claridade indireta, sem o custo de mais uma lâmpada por ponto. */
+function brilho() {
+  const [c, g] = tela(128, 128), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.42)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return textura(c);
+}
+
+/** O que os materiais refletem: uma caixa escura com a tela na frente e luz quente nas laterais. */
+function reflexos(r, luzTela) {
+  const mini = new THREE.Scene(), por = (l, a, p, cor, x, y, z, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(l, a, p), new THREE.MeshBasicMaterial({color: new THREE.Color(cor).multiplyScalar(k)})); m.position.set(x, y, z); mini.add(m); };
+  mini.background = new THREE.Color('#16302b');
+  por(9, 4, .2, luzTela, 0, 1.5, -9, 5);
+  for (const s of [-1, 1]) for (const y of [-2, 1.5, 5]) por(.3, .5, 16, '#ffc27a', s * 7, y, 0, 6);
+  por(10, .2, 16, '#ffe9c4', 0, 8, 0, 1.6);
+  const pm = new THREE.PMREMGenerator(r), alvo = pm.fromScene(mini, .03);
+  pm.dispose(); mini.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  return alvo;
+}
+
+function cortina(l, a, material) {
   const g = new THREE.PlaneGeometry(l, a, 60, 1), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 16) * .12);
   g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: cor}));
+  return new THREE.Mesh(g, material);
 }
 
 export async function imagemDaTela(filme) {
@@ -101,21 +138,32 @@ export async function sala(alvo, op) {
   const p = palco(alvo, 45, op), {cena, camera} = p, parado = semMovimento();
   cena.background = new THREE.Color(COR.verdeFundo);
 
-  const lambert = (cor, extra) => new THREE.MeshLambertMaterial({color: cor, ...extra});
+  // materiais físicos, cada um com o seu par simples para aparelhos que não dão conta
+  const pares = new Map();
+  let fisicos = !((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2);
+  const material = (cor, aspero, {metal = 0, map = null, relevo = null, forca = 1} = {}) => {
+    const rico = new THREE.MeshStandardMaterial({color: cor, roughness: aspero, metalness: metal, map, bumpMap: relevo, bumpScale: forca});
+    const leve = new THREE.MeshLambertMaterial({color: cor, map});
+    pares.set(rico, leve); pares.set(leve, rico);
+    return fisicos ? rico : leve;
+  };
+  const trocarMateriais = () => { cena.traverse(o => { if (pares.has(o.material)) o.material = pares.get(o.material); }); fisicos = !fisicos; p.r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples'; luzes(); p.sujo = true; };
+  p.simplificar = () => { if (!fisicos) return null; trocarMateriais(); return trocarMateriais; };
+  const tecido = trama(), veludo = material(COR.vermelho, .82, {relevo: tecido, forca: .6});
   const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); cena.add(o); return o; };
   const fundoZ = FUNDO, meia = MEIA;
 
   // tela e parede da frente
   const mapa = textura(img);
-  add(new THREE.PlaneGeometry(meia * 2, 8), lambert('#0b2621'), 0, 4, -.3);
-  add(new THREE.BoxGeometry(TELA.l + .3, TELA.a + .3, .1), lambert('#0a0a0a'), 0, TELA.y, -.08);
+  add(new THREE.PlaneGeometry(meia * 2, 8), material('#0b2621', .95), 0, 4, -.3);
+  add(new THREE.BoxGeometry(TELA.l + .3, TELA.a + .3, .1), material('#0a0a0a', .5, {metal: .3}), 0, TELA.y, -.08);
   add(new THREE.PlaneGeometry(TELA.l, TELA.a), new THREE.MeshBasicMaterial({map: mapa}), 0, TELA.y, 0);
-  for (const s of [-1, 1]) { const c = cortina(1.2, 6.6, COR.vermelho); c.position.set(s * 4.95, 3.3, .3); cena.add(c); }
-  const sanefa = cortina(meia * 2, 1.1, '#a82313'); sanefa.position.set(0, 6.3, .42); cena.add(sanefa);
-  add(new THREE.BoxGeometry(9.4, .7, 1.5), lambert('#5b2b1f'), 0, .35, .7);
+  for (const s of [-1, 1]) { const c = cortina(1.2, 6.6, veludo); c.position.set(s * 4.95, 3.3, .3); cena.add(c); }
+  const sanefa = cortina(meia * 2, 1.1, material('#a82313', .82, {relevo: tecido, forca: .6})); sanefa.position.set(0, 6.3, .42); cena.add(sanefa);
+  add(new THREE.BoxGeometry(9.4, .7, 1.5), material('#ffffff', .32, {map: tabuas()}), 0, .35, .7);
 
   // piso em degraus, com fita de luz em cada um
-  const piso = lambert('#12463d'), carpete = lambert(COR.vermelho), fita = new THREE.MeshBasicMaterial({color: COR.amarelo});
+  const piso = material('#12463d', .55), carpete = material(COR.vermelho, .95, {relevo: tecido}), fita = new THREE.MeshBasicMaterial({color: COR.amarelo});
   add(new THREE.BoxGeometry(meia * 2, .2, PRIMEIRA), piso, 0, -.1, PRIMEIRA / 2 - .6);
   for (let f = 0; f < 10; f++) {
     const y = f * DEGRAU, z = PRIMEIRA + f * FILA;
@@ -126,17 +174,18 @@ export async function sala(alvo, op) {
   add(new THREE.BoxGeometry(meia * 2, .4, 1.8), piso, 0, 9 * DEGRAU - .2, fundoZ - .8);
 
   // paredes voltadas para dentro: vistas de cima elas somem, como numa casa de bonecas
+  const painel = material('#137463', .5);
   for (const s of [-1, 1]) {
-    const parede = add(new THREE.PlaneGeometry(fundoZ + .3, 8), lambert(COR.verde), s * meia, 4, fundoZ / 2 - .15);
+    const parede = add(new THREE.PlaneGeometry(fundoZ + .3, 8), material(COR.verde, .78), s * meia, 4, fundoZ / 2 - .15);
     parede.rotation.y = -s * Math.PI / 2;
     for (let i = 0; i < 6; i++) {
       const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU);
-      add(new THREE.BoxGeometry(.12, 6.5, .5), lambert('#137463'), s * (meia - .06), 3.6, z);
+      add(new THREE.BoxGeometry(.12, 6.5, .5), painel, s * (meia - .06), 3.6, z);
       const luz = add(new THREE.CylinderGeometry(.2, .09, .5, 12, 1, true), new THREE.MeshBasicMaterial({color: '#ffdf8f', side: THREE.DoubleSide}), s * (meia - .28), y * .7 + 2.9, z);
       luz.name = 'arandela';
     }
   }
-  const teto = add(new THREE.PlaneGeometry(meia * 2, fundoZ + .3), lambert('#0a3b34'), 0, 8, fundoZ / 2 - .15); teto.rotation.x = Math.PI / 2;
+  const teto = add(new THREE.PlaneGeometry(meia * 2, fundoZ + .3), material('#0a3b34', .9), 0, 8, fundoZ / 2 - .15); teto.rotation.x = Math.PI / 2;
   const pontos = new THREE.InstancedMesh(new THREE.CircleGeometry(.05, 10), new THREE.MeshBasicMaterial({color: '#ffe9b0'}), 90), m4 = new THREE.Matrix4();
   for (let i = 0; i < 90; i++) {
     m4.makeRotationX(Math.PI / 2).setPosition((i % 9 - 4) * 1.15, 7.97, 1.5 + (i / 9 | 0) * 1.7);
@@ -144,10 +193,29 @@ export async function sala(alvo, op) {
   }
   cena.add(pontos);
 
+  // luz indireta: arandelas banhando as paredes, rodapé aceso acompanhando os degraus, sanca no teto e fita no corredor
+  const manchas = [], mancha = (l, a, x, y, z, rx, ry, k) => manchas.push([l, a, x, y, z, rx, ry, k]);
+  const led = new THREE.MeshBasicMaterial({color: '#ffcf87'});
+  for (const s of [-1, 1]) {
+    const lado = -s * Math.PI / 2;
+    for (let i = 0; i < 6; i++) { const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU) * .7 + 2.9; mancha(2.3, 3.6, s * (meia - .13), y + 1, z, 0, lado, .5); mancha(1.7, 2.2, s * (meia - .13), y - .9, z, 0, lado, .3); }
+    for (let f = -3; f < 10; f++) {
+      const y = Math.max(0, f) * DEGRAU, z = PRIMEIRA + f * FILA;
+      add(new THREE.BoxGeometry(.04, .04, FILA * .92), led, s * (meia - .1), y + .1, z);
+      mancha(1.5, 2, s * (meia - .55), y + .015, z, -Math.PI / 2, 0, .34);
+    }
+    add(new THREE.BoxGeometry(.05, .05, fundoZ - .6), led, s * (meia - .45), 7.72, fundoZ / 2);
+    mancha(3.4, fundoZ * 1.25, s * (meia - .9), 7.94, fundoZ / 2, Math.PI / 2, 0, .3);
+  }
+  for (let f = 0; f < 10; f++) mancha(CORREDOR, .9, 0, f * DEGRAU + .025, PRIMEIRA + f * FILA - FILA / 2 + .2, -Math.PI / 2, 0, .5);
+  const claridade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color: '#ffb866', map: brilho(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}), manchas.length);
+  { const o = new THREE.Object3D(), tom = new THREE.Color(); manchas.forEach(([l, a, x, y, z, rx, ry, k], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(l, a, 1); o.updateMatrix(); claridade.setMatrixAt(i, o.matrix); claridade.setColorAt(i, tom.setScalar(k)); }); }
+  cena.add(claridade);
+
   // poltronas e público
-  const ids = op.assentos, poltronas = new THREE.InstancedMesh(geometriaPoltrona(), new THREE.MeshLambertMaterial(), ids.length);
-  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6), new THREE.MeshLambertMaterial(), ids.length);
-  const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 2, 8).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial(), ids.length);
+  const ids = op.assentos, poltronas = new THREE.InstancedMesh(geometriaPoltrona(), material('#ffffff', .72, {relevo: tecido, forca: .5}), ids.length);
+  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6), material('#ffffff', .9), ids.length);
+  const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 2, 8).rotateZ(Math.PI / 2), material('#ffffff', .9), ids.length);
   const cor = new THREE.Color(), oculto = new THREE.Matrix4().makeScale(0, 0, 0), altura = ids.map(() => 0);
   const roupas = ['#e06a4f', '#3f8fa8', '#e8b84a', '#8d5a8f', '#dfe3d8'], cabelos = ['#2a1a16', '#4a2c1c', '#1a1a1e', '#7a5232', '#b98a52'];
   let vista = null, pausado = false;
@@ -168,14 +236,26 @@ export async function sala(alvo, op) {
 
   // luz da sala, luz que volta da tela e feixe do projetor
   const ambiente = new THREE.HemisphereLight('#ffe7d6', '#0c4a40', 2.4); cena.add(ambiente);
+  let espelho = null;
+  p.aoRefazer = () => { espelho = reflexos(p.r, luzTela); cena.environment = espelho.texture; p.sujo = true; };
   const sol = new THREE.DirectionalLight('#fff1dc', 1.5); sol.position.set(4, 12, 14); cena.add(sol);
   const reflexo = new THREE.PointLight(luzTela, 60, 24, 1.6); reflexo.position.set(0, TELA.y, 2); cena.add(reflexo);
   const lente = new THREE.Vector3(0, 6.6, fundoZ - .4), cantos = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * TELA.l / 2, TELA.y + y * TELA.a / 2, .02));
   const feixeG = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap(i => [lente, cantos[i], cantos[(i + 1) % 4]]));
   const feixe = new THREE.Mesh(feixeG, new THREE.MeshBasicMaterial({color: luzTela, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false})); cena.add(feixe);
 
+  // sala acesa enquanto se escolhe; luz baixa quando a pessoa senta, e a tela passa a mandar
+  let escuro = 0;
+  function luzes() {
+    const k = fisicos ? .55 : 1;
+    ambiente.intensity = (2.4 - escuro * 1.75) * k; sol.intensity = 1.5 * (1 - escuro);
+    cena.environmentIntensity = 1.1 - escuro * .75; feixe.material.opacity = .05 - escuro * .025;
+    claridade.material.opacity = .5 + escuro * .35;
+  }
+  p.aoRefazer(); luzes(); p.r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples';
+
   // câmera: visão geral que gira ao arrastar, ou sentada em uma poltrona
-  let giro = 0, inclina = .7, olharX = 0, olharY = 0, voo = null, escuro = 0;
+  let giro = 0, inclina = .7, olharX = 0, olharY = 0, voo = null;
   const pos = new THREE.Vector3(), mira = new THREE.Vector3();
   function destino(aspecto) {
     const q = enquadrar(vista, aspecto, {giro, inclina, olharX, olharY});
@@ -202,7 +282,7 @@ export async function sala(alvo, op) {
     const quer = vista ? 1 : 0;
     if (Math.abs(escuro - quer) > .004) {
       escuro += (quer - escuro) * (parado ? 1 : Math.min(1, dt * 2.6)); mexeu = true;
-      ambiente.intensity = 2.4 - escuro * 1.75; sol.intensity = 1.5 * (1 - escuro); feixe.material.opacity = .05 - escuro * .025;
+      luzes();
     }
     const fov = destino(camera.aspect);
     if (voo) {
@@ -252,6 +332,6 @@ export async function sala(alvo, op) {
     pausar(v) { pausado = v; },
     sentar(id) { if (id === vista) return; vista = id; pintar(); voar(); op.aoMudarVista?.(id); },
     geral() { if (!vista) return; vista = null; pintar(); voar(); op.aoMudarVista?.(null); },
-    destruir: p.destruir
+    destruir() { espelho?.dispose(); p.destruir(); }
   };
 }

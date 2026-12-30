@@ -67,6 +67,7 @@ a{color:inherit}
 .fachada .comandos{position:absolute;inset:auto 0 22px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding-inline:16px;pointer-events:none}.fachada .comandos>*{pointer-events:auto}
 .fachada .comandos .bt.claro{background:var(--branco)}
 .letreiro{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(86%,640px);text-align:center;background:var(--branco);border:12px solid var(--vermelho);padding:26px 18px;font:800 clamp(2rem,7vw,4rem)/1 var(--titulo)}
+.cena.carregando::after{content:"Preparando a sala";position:absolute;inset:0;display:grid;place-items:center;font:800 1.8rem/1 var(--titulo);color:var(--amarelo);animation:piscar 1.4s infinite alternate}@keyframes piscar{to{opacity:.35}}
 .com-3d .letreiro{display:none}
 .sem-cena .palco{display:none}.sala.sem-cena{grid-template-columns:minmax(0,1fr);justify-items:center}
 

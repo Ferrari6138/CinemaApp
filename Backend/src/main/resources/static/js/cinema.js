@@ -4,6 +4,14 @@ const Cinema = (() => {
   const com3d = () => window.Cine3D && Cine3D.temWebGL();
   const vazio = {atualizar() {}, sentar() {}, geral() {}, pausar() {}, vista: () => null};
 
+  // as cenas chegam depois da página: programação, mapa e compra não esperam por elas
+  let pedido = null;
+  const carregarCenas = () => pedido ??= window.Cine3D ? Promise.resolve() : new Promise((ok, falhou) => {
+    const s = document.createElement('script');
+    s.src = document.body.dataset.cenas; s.onload = ok; s.onerror = () => { pedido = null; falhou(new Error('cenas não carregaram')); };
+    document.head.append(s);
+  });
+
   function pausa(botao, cena) {
     if (!botao) return;
     if (Cine3D.semMovimento()) return;
@@ -16,6 +24,7 @@ const Cinema = (() => {
   }
 
   async function fachada(raiz) {
+    try { await carregarCenas(); } catch { return; }
     if (!com3d()) return;
     const filmes = JSON.parse(raiz.dataset.filmes || '[]');
     let cena = vazio;
@@ -63,7 +72,8 @@ const Cinema = (() => {
       mostrar();
     }
     for (const b of botoes) b.addEventListener('click', () => tocar(b.dataset.seat));
-    um('[data-melhores]')?.addEventListener('click', () => {
+    um('[data-melhores]')?.addEventListener('click', async () => {
+      try { await carregarCenas(); } catch { return; }
       const n = Number(um('[data-quantos]').value), grupo = Cine3D.melhores(ids, ocupados, n), aviso = um('[data-sem-grupo]');
       aviso.hidden = !!grupo;
       if (!grupo) { aviso.textContent = `Não há ${n} poltronas livres lado a lado nesta sala.`; return; }
@@ -72,7 +82,9 @@ const Cinema = (() => {
     });
     verSala.addEventListener('click', () => { cena.geral(); ler(null); });
     mostrar(); ler(null);
-    if (!window.Cine3D) { raiz.classList.add('sem-cena'); return; }
+    const area = um('.cena');
+    area.classList.add('carregando');
+    try { await carregarCenas(); } catch { raiz.classList.add('sem-cena'); return; }
 
     // a sala em 3D e o desenho plano, que entra quando não há WebGL ou a placa de vídeo derruba a cena
     const op = {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, aoTocar: tocar};
@@ -80,13 +92,15 @@ const Cinema = (() => {
     const usar = nova => { const v = cena.vista(); cena = nova; if (v !== nova.vista()) v ? nova.sentar(v) : nova.geral(); nova.atualizar(); ler(v); };
     async function mostrarPlana() {
       querPlana = true;
-      plana ??= await Cine3D.salaPlana(um('.cena'), op);
+      plana ??= await Cine3D.salaPlana(area, op);
+      area.classList.remove('carregando');
       if (querPlana) usar(plana);
     }
     async function voltarAo3d() { querPlana = false; usar(tres); plana?.destruir(); plana = null; }
     if (com3d()) {
       try {
-        tres = await Cine3D.sala(um('.cena'), {...op, aoPerder: mostrarPlana, aoVoltar: voltarAo3d});
+        tres = await Cine3D.sala(area, {...op, aoPerder: mostrarPlana, aoVoltar: voltarAo3d});
+        area.classList.remove('carregando');
         if (!querPlana) usar(tres);
         pausa(um('[data-pausar]'), () => tres);
         return;
