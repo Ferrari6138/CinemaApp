@@ -81,7 +81,10 @@ public class CinemaManagerService {
         List<TmdbMovieSummary> emCartazTmdb = tmdbClient.buscarFilmesEmCartaz();
 
         int filmesImportados = importarFilmesRecentes(emCartazTmdb);
-        int filmesRemovidos = atualizarStatusCartaz(emCartazTmdb);
+        corrigirClassificacoes();
+        // Lista vazia é falta de chave ou falha do TMDB, não um cinema sem filmes: sem este
+        // cuidado, uma queda do TMDB tiraria de cartaz tudo o que foi importado
+        int filmesRemovidos = emCartazTmdb.isEmpty() ? 0 : atualizarStatusCartaz(emCartazTmdb);
         int sessoesCriadas = gerarSessoesFuturas();
 
         log.info("Gestor de cinema: {} filme(s) importado(s), {} filme(s) tirado(s) de cartaz, {} sessão(ões) criada(s).",
@@ -104,7 +107,6 @@ public class CinemaManagerService {
             filme.setTitulo(resumo.getTitle());
             filme.setDescricao(resumo.getOverview());
             filme.setAno(extrairAno(resumo.getReleaseDate()));
-            filme.setClassificacao(Boolean.TRUE.equals(resumo.getAdult()) ? "18" : "Livre");
             filme.setPreco(precoPadrao);
             filme.setEmCartaz(true);
             if (resumo.getPosterPath() != null && !resumo.getPosterPath().isBlank()) {
@@ -115,12 +117,27 @@ public class CinemaManagerService {
             if (detalhes != null) {
                 filme.setDuracao(detalhes.getRuntime());
                 filme.setGeneros(mapearGeneros(detalhes.getGenres()));
+                filme.setClassificacao(detalhes.getClassificacaoBrasil());
             }
 
             filmeRepository.save(filme);
             importados++;
         }
         return importados;
+    }
+
+    /**
+     * Busca a classificação dos filmes importados que estão sem ela ou que a importação
+     * antiga marcou como "Livre" sem consultar. Se o TMDB não tiver, fica "não informada".
+     */
+    @Transactional
+    public void corrigirClassificacoes() {
+        for (Filme filme : filmeRepository.findImportadosSemClassificacaoConfiavel()) {
+            TmdbMovieDetails detalhes = tmdbClient.buscarDetalhes(filme.getTmdbId());
+            if (detalhes == null) continue;
+            filme.setClassificacao(detalhes.getClassificacaoBrasil());
+            filmeRepository.save(filme);
+        }
     }
 
     /**

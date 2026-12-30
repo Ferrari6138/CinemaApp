@@ -31,7 +31,20 @@ public class Reserva {
     private String assentos;
 
     @Column(nullable = false)
-    private String status = "CONFIRMADA"; // CONFIRMADA, CANCELADA, FINALIZADA
+    private String status = "CONFIRMADA"; // PENDENTE, CONFIRMADA, EXPIRADA, CANCELADA, FINALIZADA
+
+    // As quatro colunas abaixo aceitam null: são novas numa tabela que já tem linhas
+
+    // Até quando os assentos de uma reserva PENDENTE ficam guardados à espera do pagamento
+    private LocalDateTime expiraEm;
+
+    private LocalDateTime pagoEm;
+
+    @Column(unique = true, length = 20)
+    private String codigoIngresso;
+
+    // Quando o ingresso foi usado na entrada do cinema
+    private LocalDateTime entradaEm;
 
     @Column(precision = 10, scale = 2)
     private BigDecimal valorTotal;
@@ -60,6 +73,48 @@ public class Reserva {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public LocalDateTime getExpiraEm() { return expiraEm; }
+    public void setExpiraEm(LocalDateTime expiraEm) { this.expiraEm = expiraEm; }
+
+    public LocalDateTime getPagoEm() { return pagoEm; }
+    public void setPagoEm(LocalDateTime pagoEm) { this.pagoEm = pagoEm; }
+
+    public String getCodigoIngresso() { return codigoIngresso; }
+    public void setCodigoIngresso(String codigoIngresso) { this.codigoIngresso = codigoIngresso; }
+
+    public LocalDateTime getEntradaEm() { return entradaEm; }
+    public void setEntradaEm(LocalDateTime entradaEm) { this.entradaEm = entradaEm; }
+
+    public boolean isConfirmada() { return "CONFIRMADA".equals(status); }
+
+    public boolean isAguardandoPagamento() {
+        return "PENDENTE".equals(status) && expiraEm != null && expiraEm.isAfter(LocalDateTime.now());
+    }
+
+    public boolean isCancelavel() {
+        return isAguardandoPagamento() || (isConfirmada() && entradaEm == null);
+    }
+
+    /** Texto para as telas; uma reserva vencida aparece assim mesmo antes da limpeza periódica. */
+    public String getSituacao() {
+        return switch (status) {
+            case "PENDENTE" -> isAguardandoPagamento() ? "Aguardando pagamento" : "Expirada";
+            case "CONFIRMADA" -> entradaEm != null ? "Utilizada" : "Confirmada";
+            case "EXPIRADA" -> "Expirada";
+            case "CANCELADA" -> "Cancelada";
+            default -> "Finalizada";
+        };
+    }
+
+    public String getClasseSituacao() {
+        return switch (getSituacao()) {
+            case "Confirmada" -> "badge-confirmada";
+            case "Aguardando pagamento" -> "badge-pendente";
+            case "Cancelada" -> "badge-cancelada";
+            default -> "badge-finalizada";
+        };
+    }
 
     public BigDecimal getValorTotal() { return valorTotal; }
     public void setValorTotal(BigDecimal valorTotal) { this.valorTotal = valorTotal; }

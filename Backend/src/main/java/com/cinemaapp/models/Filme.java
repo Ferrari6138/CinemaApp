@@ -70,10 +70,12 @@ public class Filme {
 
     // Formato único: "L", "10", "12", "14", "16" ou "18"; null quando não informada.
     // Aplicado também na leitura porque o banco pode ter "14+", "Livre" ou "" de versões antigas.
-    private static String normalizarClassificacao(String valor) {
+    public static String normalizarClassificacao(String valor) {
         if (valor == null || valor.isBlank()) return null;
-        String limpo = valor.trim().replace("+", "");
-        return limpo.equalsIgnoreCase("Livre") ? "L" : limpo;
+        String limpo = valor.trim().toUpperCase().replace("+", "");
+        // "A14" e "AL" são a forma usada na autoclassificação
+        if (limpo.matches("A(L|\\d+)")) limpo = limpo.substring(1);
+        return limpo.equals("LIVRE") ? "L" : limpo;
     }
 
     public String getImagem() { return imagem; }

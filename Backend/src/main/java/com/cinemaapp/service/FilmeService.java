@@ -6,6 +6,7 @@ import com.cinemaapp.repository.ReservaRepository;
 import com.cinemaapp.repository.SessaoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -45,16 +46,16 @@ public class FilmeService {
     }
 
     /**
-     * Exclui o filme e suas sessões, a menos que haja reservas confirmadas: elas seriam
+     * Exclui o filme e suas sessões, a menos que haja reservas ativas: elas seriam
      * apagadas junto.
      */
     @Transactional
     public void deleteById(Long id) {
         sessaoRepository.findByFilmeIdParaExclusao(id);
-        long confirmadas = reservaRepository.countBySessaoFilmeIdAndStatus(id, "CONFIRMADA");
-        if (confirmadas > 0) {
-            throw new ExclusaoBloqueadaException("Este filme tem " + confirmadas
-                    + " reserva(s) confirmada(s). Para escondê-lo dos clientes, edite o filme e desmarque \"Em cartaz\".");
+        long ativas = reservaRepository.countAtivasByFilmeId(id, LocalDateTime.now());
+        if (ativas > 0) {
+            throw new ExclusaoBloqueadaException("Este filme tem " + ativas
+                    + " reserva(s) ativa(s). Para escondê-lo dos clientes, edite o filme e desmarque \"Em cartaz\".");
         }
         filmeRepository.deleteById(id);
     }

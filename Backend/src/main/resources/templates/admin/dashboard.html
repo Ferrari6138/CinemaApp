@@ -71,6 +71,9 @@
         <a th:href="@{/admin/usuarios}" class="btn btn-ghost btn-sm">
             <i class="bi bi-people me-1"></i>Usuários
         </a>
+        <a th:href="@{/ingressos}" class="btn btn-ghost btn-sm">
+            <i class="bi bi-qr-code-scan me-1"></i>Conferir Ingresso
+        </a>
         <form th:action="@{/admin/gestor/executar}" method="post"
               onsubmit="return confirm('Buscar lançamentos recentes no TMDB e gerar sessões futuras agora?')">
             <button type="submit" class="btn btn-outline-warning btn-sm">
@@ -114,11 +117,7 @@
                               th:text="'R$ ' + ${r.getValorTotalFormatado()}">R$ 50,00</span>
                     </td>
                     <td>
-                        <span th:switch="${r.status}">
-                            <span th:case="'CONFIRMADA'" class="badge-confirmada">Confirmada</span>
-                            <span th:case="'CANCELADA'" class="badge-cancelada">Cancelada</span>
-                            <span th:case="'FINALIZADA'" class="badge-finalizada">Finalizada</span>
-                        </span>
+                        <span th:class="${r.classeSituacao}" th:text="${r.situacao}">Confirmada</span>
                     </td>
                     <td class="text-dim" style="font-size:0.8rem"
                         th:text="${#temporals.format(r.dataReserva, 'dd/MM/yyyy HH:mm')}">Data</td>

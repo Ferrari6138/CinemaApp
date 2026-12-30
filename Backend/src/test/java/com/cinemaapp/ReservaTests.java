@@ -3,6 +3,7 @@ package com.cinemaapp;
 import com.cinemaapp.models.Reserva;
 import com.cinemaapp.models.Sessao;
 import com.cinemaapp.repository.FilmeRepository;
+import com.cinemaapp.repository.ReservaRepository;
 import com.cinemaapp.repository.SessaoRepository;
 import com.cinemaapp.service.ReservaService;
 import com.cinemaapp.service.SessaoService;
@@ -19,7 +20,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -46,6 +49,7 @@ class ReservaTests {
     @Autowired private ReservaService reservaService;
     @Autowired private SessaoService sessaoService;
     @Autowired private SessaoRepository sessaoRepository;
+    @Autowired private ReservaRepository reservaRepository;
     @Autowired private FilmeRepository filmeRepository;
     @Autowired private MockMvc mvc;
 
@@ -124,16 +128,20 @@ class ReservaTests {
                 }
                 largada.countDown();
 
-                int confirmadas = 0;
+                // quem tenta de novo substitui a própria reserva não paga, então a mesma
+                // pessoa pode ter mais de um sucesso, mas o assento só pode ter um dono
+                Set<String> donos = new HashSet<>();
                 for (Future<Reserva> tentativa : tentativas) {
                     try {
-                        tentativa.get();
-                        confirmadas++;
+                        donos.add(tentativa.get().getUsuario().getEmail());
                     } catch (ExecutionException e) {
                         assertThat(e.getCause()).hasMessageContaining("já está ocupado");
                     }
                 }
-                assertThat(confirmadas).as("reservas confirmadas para " + assento).isEqualTo(1);
+                assertThat(donos).as("donos do assento " + assento).hasSize(1);
+                assertThat(reservaRepository.findAtivasBySessaoId(sessao.getId(), LocalDateTime.now()))
+                        .filteredOn(r -> assento.equals(r.getAssentos()))
+                        .as("reservas ativas para " + assento).hasSize(1);
             }
         } finally {
             pool.shutdownNow();

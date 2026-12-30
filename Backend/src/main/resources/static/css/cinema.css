@@ -619,6 +619,15 @@ img { max-width: 100%; }
 .badge-cancelada { background: rgba(229,9,20,0.2); color: var(--accent); border: 1px solid var(--accent); border-radius: 20px; padding: 0.2rem 0.7rem; font-size: 0.75rem; font-weight: 600; }
 .badge-finalizada { background: rgba(170,170,170,0.2); color: var(--text-secondary); border: 1px solid var(--border); border-radius: 20px; padding: 0.2rem 0.7rem; font-size: 0.75rem; font-weight: 600; }
 
+.badge-pendente { background: rgba(245,197,24,0.15); color: var(--warning); border: 1px solid var(--warning); border-radius: 20px; padding: 0.2rem 0.7rem; font-size: 0.75rem; font-weight: 600; }
+
+/* ============ PAGAMENTO E INGRESSO ============ */
+.aviso-teste { background: var(--warning); color: #161200; border-radius: 10px; padding: 0.75rem 1rem; }
+.qr-code svg { width: 100%; max-width: 240px; height: auto; border-radius: 8px; }
+.ingresso { max-width: 420px; }
+.ingresso-corte { border-top: 2px dashed var(--border); }
+.ingresso-codigo { font-size: 1.3rem; font-weight: 800; letter-spacing: 1px; }
+
 /* ============ ALERTS ============ */
 .alert-cinema {
   border-radius: 10px;

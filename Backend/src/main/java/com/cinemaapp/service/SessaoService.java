@@ -41,15 +41,15 @@ public class SessaoService {
     }
 
     /**
-     * Exclui a sessão, a menos que haja reservas confirmadas: elas seriam apagadas junto.
+     * Exclui a sessão, a menos que haja reservas ativas: elas seriam apagadas junto.
      */
     @Transactional
     public void deleteById(Long id) {
         sessaoRepository.findByIdParaReserva(id);
-        long confirmadas = reservaRepository.countBySessaoIdAndStatus(id, "CONFIRMADA");
-        if (confirmadas > 0) {
-            throw new ExclusaoBloqueadaException("Esta sessão tem " + confirmadas
-                    + " reserva(s) confirmada(s). Cancele as reservas antes de excluir.");
+        long ativas = reservaRepository.countAtivasBySessaoId(id, LocalDateTime.now());
+        if (ativas > 0) {
+            throw new ExclusaoBloqueadaException("Esta sessão tem " + ativas
+                    + " reserva(s) ativa(s). Cancele as reservas antes de excluir.");
         }
         sessaoRepository.deleteById(id);
     }
@@ -71,7 +71,7 @@ public class SessaoService {
 
     public Set<String> getAssentosOcupados(Long sessaoId) {
         Set<String> ocupados = new HashSet<>();
-        List<Reserva> reservas = reservaRepository.findBySessaoIdAndStatus(sessaoId, "CONFIRMADA");
+        List<Reserva> reservas = reservaRepository.findAtivasBySessaoId(sessaoId, LocalDateTime.now());
         for (Reserva r : reservas) {
             if (r.getAssentos() != null && !r.getAssentos().isBlank()) {
                 ocupados.addAll(Arrays.asList(r.getAssentos().split(",")));
@@ -82,7 +82,7 @@ public class SessaoService {
 
     public int getAssentosDisponiveis(Long sessaoId) {
         Sessao sessao = sessaoRepository.findById(sessaoId).orElseThrow();
-        Integer ocupados = reservaRepository.countAssentosOcupados(sessaoId);
+        Integer ocupados = reservaRepository.countAssentosOcupados(sessaoId, LocalDateTime.now());
         return sessao.getCapacidade() - (ocupados != null ? ocupados : 0);
     }
 }

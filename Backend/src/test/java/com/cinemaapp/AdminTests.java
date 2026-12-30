@@ -123,7 +123,7 @@ class AdminTests {
         for (String url : new String[]{"/filmes/" + filme.getId(), "/sessoes/" + sessao.getId()}) {
             mvc.perform(post(url + "/deletar").with(csrf()))
                     .andExpect(redirectedUrl("/filmes/" + filme.getId()))
-                    .andExpect(flash().attribute("error", containsString("1 reserva(s) confirmada(s)")));
+                    .andExpect(flash().attribute("error", containsString("1 reserva(s) ativa(s)")));
         }
         assertThat(reservaRepository.existsById(reserva.getId())).isTrue();
 

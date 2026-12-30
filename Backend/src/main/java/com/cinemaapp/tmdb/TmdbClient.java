@@ -14,15 +14,15 @@ import java.util.List;
 public class TmdbClient {
 
     private static final Logger log = LoggerFactory.getLogger(TmdbClient.class);
-    private static final String BASE_URL = "https://api.themoviedb.org/3";
 
     private final RestClient restClient;
 
-    @Value("${app.tmdb.api-key:}")
-    private String apiKey;
+    private final String apiKey;
 
-    public TmdbClient() {
-        this.restClient = RestClient.builder().baseUrl(BASE_URL).build();
+    public TmdbClient(@Value("${app.tmdb.base-url:https://api.themoviedb.org/3}") String baseUrl,
+                      @Value("${app.tmdb.api-key:}") String apiKey) {
+        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+        this.apiKey = apiKey;
     }
 
     public boolean isConfigured() {
@@ -54,7 +54,7 @@ public class TmdbClient {
         }
     }
 
-    /** Detalhes completos de um filme (duração e gêneros), necessários para importar corretamente. */
+    /** Detalhes completos de um filme (duração, gêneros e classificação), necessários para importar corretamente. */
     public TmdbMovieDetails buscarDetalhes(Long tmdbId) {
         if (!isConfigured()) return null;
         try {
@@ -62,6 +62,7 @@ public class TmdbClient {
                     .uri(uriBuilder -> uriBuilder.path("/movie/{id}")
                             .queryParam("api_key", apiKey)
                             .queryParam("language", "pt-BR")
+                            .queryParam("append_to_response", "release_dates")
                             .build(tmdbId))
                     .retrieve()
                     .body(TmdbMovieDetails.class);
