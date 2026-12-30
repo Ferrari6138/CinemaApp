@@ -60,6 +60,10 @@
             <a class="bt" href="/filmes#programacao">Ver toda a programação</a>
         </div>
     </div></section>
+    <section class="faixa breve" id="em-breve" th:if="${!lancamentos.empty}"><div class="miolo pilha">
+        <div class="linha entre"><h2>Em breve</h2><a class="bt claro" th:href="@{/filmes/em-breve}">Ver todas as estreias</a></div>
+        <ul th:replace="~{fragments/partes :: estreias(${lancamentos})}"></ul>
+    </div></section>
 </main>
 </body>
 </html>

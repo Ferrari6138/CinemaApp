@@ -7,8 +7,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.LocalDate;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class TmdbClient {
@@ -49,9 +52,42 @@ public class TmdbClient {
                     ? response.getResults()
                     : Collections.emptyList();
         } catch (RestClientException e) {
-            log.warn("Falha ao buscar filmes em cartaz no TMDB: {}", e.getMessage());
+            log.warn("Falha ao buscar filmes em cartaz no TMDB: {}", e.getClass().getSimpleName());
             return Collections.emptyList();
         }
+    }
+
+    /** Filmes com estreia nos cinemas do Brasil entre as duas datas, dos mais esperados aos menos (até 40). */
+    public List<TmdbMovieSummary> buscarLancamentos(LocalDate de, LocalDate ate) {
+        if (!isConfigured()) return Collections.emptyList();
+        Map<Long, TmdbMovieSummary> filmes = new LinkedHashMap<>(); // um filme pode mudar de página entre as consultas
+        try {
+            for (int pagina = 1; pagina <= 2; pagina++) {
+                int numero = pagina;
+                TmdbListResponse resposta = restClient.get()
+                        .uri(uri -> uri.path("/discover/movie")
+                                .queryParam("api_key", apiKey)
+                                .queryParam("language", "pt-BR")
+                                .queryParam("region", "BR")
+                                .queryParam("include_adult", false)
+                                .queryParam("with_release_type", "{tipos}") // 2 e 3: estreia limitada e ampla nos cinemas
+                                .queryParam("release_date.gte", de)
+                                .queryParam("release_date.lte", ate)
+                                .queryParam("sort_by", "popularity.desc")
+                                .queryParam("page", numero)
+                                .build("2|3"))
+                        .retrieve()
+                        .body(TmdbListResponse.class);
+                if (resposta == null || resposta.getResults() == null) break;
+                resposta.getResults().forEach(f -> filmes.putIfAbsent(f.getId(), f));
+                if (resposta.getResults().size() < 20) break;
+            }
+        } catch (RestClientException e) {
+            // só o tipo do erro: a mensagem traz o endereço consultado, com a chave da API
+            log.warn("Falha ao buscar lançamentos no TMDB: {}", e.getClass().getSimpleName());
+            return Collections.emptyList(); // meia lista apagaria estreias que continuam valendo
+        }
+        return List.copyOf(filmes.values());
     }
 
     /** Detalhes completos de um filme (duração, gêneros e classificação), necessários para importar corretamente. */
@@ -67,7 +103,7 @@ public class TmdbClient {
                     .retrieve()
                     .body(TmdbMovieDetails.class);
         } catch (RestClientException e) {
-            log.warn("Falha ao buscar detalhes do filme TMDB {}: {}", tmdbId, e.getMessage());
+            log.warn("Falha ao buscar detalhes do filme TMDB {}: {}", tmdbId, e.getClass().getSimpleName());
             return null;
         }
     }

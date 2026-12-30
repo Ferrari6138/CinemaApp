@@ -10,6 +10,7 @@ import com.cinemaapp.repository.GeneroRepository;
 import com.cinemaapp.service.ExclusaoBloqueadaException;
 import com.cinemaapp.service.FilmeService;
 import com.cinemaapp.service.ImagemService;
+import com.cinemaapp.service.LancamentoService;
 import com.cinemaapp.service.SessaoService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,10 +47,13 @@ public class FilmeController {
     private final SessaoService sessaoService;
     private final ImagemService imagemService;
     private final ObjectMapper objectMapper;
+    private final LancamentoService lancamentoService;
 
     public FilmeController(FilmeService filmeService, UsuarioService usuarioService,
                             GeneroRepository generoRepository, CinemaRepository cinemaRepository,
-                           SessaoService sessaoService, ImagemService imagemService, ObjectMapper objectMapper) {
+                           SessaoService sessaoService, ImagemService imagemService, ObjectMapper objectMapper,
+                           LancamentoService lancamentoService) {
+        this.lancamentoService = lancamentoService;
         this.sessaoService = sessaoService;
         this.imagemService = imagemService;
         this.objectMapper = objectMapper;
@@ -103,11 +107,19 @@ public class FilmeController {
         model.addAttribute("fachada", dadosDaFachada(emCartaz, sessoes));
         model.addAttribute("dias", emCartaz.stream().flatMap(f -> sessoes.getOrDefault(f.getId(), List.of()).stream())
                 .map(s -> s.getDataHora().toLocalDate()).distinct().sorted().limit(7).toList());
+        model.addAttribute("lancamentos", lancamentoService.proximos().stream().limit(6).toList());
         model.addAttribute("generos", generoRepository.findAll());
         model.addAttribute("q", q);
         model.addAttribute("generoId", generoId);
         model.addAttribute("dia", dia);
         return "filmes/list";
+    }
+
+    @GetMapping("/em-breve")
+    public String emBreve(Model model) {
+        model.addAttribute("user", getAuthenticatedUser());
+        model.addAttribute("lancamentos", lancamentoService.proximos());
+        return "filmes/em-breve";
     }
 
     // Lido pela cena 3D em cinema.js; o Thymeleaf escapa o texto ao pôr no atributo

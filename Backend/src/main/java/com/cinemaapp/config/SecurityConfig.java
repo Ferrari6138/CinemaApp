@@ -62,8 +62,8 @@ public class SecurityConfig {
                 .requestMatchers("/uploads/**", "/css/**", "/js/**", "/fontes/**", "/licencas/**", "/favicon.svg", "/favicon.ico").permitAll()
                 .requestMatchers("/auth/**", "/error").permitAll()
                 // qualquer pessoa vê a programação e a sala; só é preciso entrar para comprar
-                .requestMatchers(HttpMethod.GET, "/", "/filmes", "/filmes/{id:\\d+}", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
-                .requestMatchers(HttpMethod.HEAD, "/", "/filmes", "/filmes/{id:\\d+}", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
+                .requestMatchers(HttpMethod.GET, "/", "/filmes", "/filmes/{id:\\d+}", "/filmes/em-breve", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/", "/filmes", "/filmes/{id:\\d+}", "/filmes/em-breve", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/sessoes/**").hasRole("ADMIN")
                 .anyRequest().authenticated()

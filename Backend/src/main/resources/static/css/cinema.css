@@ -119,6 +119,14 @@ form.filtros{flex-wrap:nowrap}form.filtros select{width:auto}
 @media(max-width:560px){.filme{grid-template-columns:minmax(0,1fr)}.vitrine{max-width:230px}}
 @media(max-width:760px){.programa>li{grid-template-columns:74px minmax(0,1fr);padding:16px 14px}.programa .horarios{grid-column:1/-1}}
 
+/* próximas estreias, em cartazes de "a seguir" */
+.breve{background:var(--rosa2)}
+.estreias{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:26px 18px}
+.estreias li{display:grid;gap:8px;align-content:start}
+.estreias .cartaz{border:6px solid var(--branco);outline:3px solid var(--vermelho)}.estreias h3{margin-top:6px;overflow-wrap:anywhere}
+.estreias time{font-weight:600;color:var(--fraco)}
+.estreias summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
 /* sala 3D. Em pé: cena em cima, mapa embaixo. Deitado ou largo: lado a lado. A barra com o total acompanha a rolagem. */
 .sala{--alto:clamp(150px,32vh,460px);--mini:104px;display:grid;grid-template-columns:minmax(0,1fr)}
 @supports(height:1svh){.sala{--alto:clamp(150px,32svh,460px)}}

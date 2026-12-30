@@ -45,6 +45,7 @@ public class CinemaManagerService {
     private final SessaoRepository sessaoRepository;
     private final CinemaRepository cinemaRepository;
     private final SessaoService sessaoService;
+    private final LancamentoService lancamentoService;
 
     @Value("${app.cinema.preco-padrao:28.00}")
     private BigDecimal precoPadrao;
@@ -66,7 +67,9 @@ public class CinemaManagerService {
 
     public CinemaManagerService(TmdbClient tmdbClient, FilmeRepository filmeRepository,
                                  GeneroRepository generoRepository, SessaoRepository sessaoRepository,
-                                 CinemaRepository cinemaRepository, SessaoService sessaoService) {
+                                 CinemaRepository cinemaRepository, SessaoService sessaoService,
+                                 LancamentoService lancamentoService) {
+        this.lancamentoService = lancamentoService;
         this.tmdbClient = tmdbClient;
         this.filmeRepository = filmeRepository;
         this.generoRepository = generoRepository;
@@ -75,7 +78,7 @@ public class CinemaManagerService {
         this.sessaoService = sessaoService;
     }
 
-    public record Resultado(int filmesImportados, int filmesRemovidos, int sessoesCriadas) {}
+    public record Resultado(int filmesImportados, int filmesRemovidos, int sessoesCriadas, int lancamentos) {}
 
     @Transactional
     public Resultado executar() {
@@ -87,10 +90,11 @@ public class CinemaManagerService {
         // cuidado, uma queda do TMDB tiraria de cartaz tudo o que foi importado
         int filmesRemovidos = emCartazTmdb.isEmpty() ? 0 : atualizarStatusCartaz(emCartazTmdb);
         int sessoesCriadas = gerarSessoesFuturas();
+        int lancamentos = lancamentoService.atualizar();
 
-        log.info("Gestor de cinema: {} filme(s) importado(s), {} filme(s) tirado(s) de cartaz, {} sessão(ões) criada(s).",
-                filmesImportados, filmesRemovidos, sessoesCriadas);
-        return new Resultado(filmesImportados, filmesRemovidos, sessoesCriadas);
+        log.info("Gestor de cinema: {} filme(s) importado(s), {} filme(s) tirado(s) de cartaz, {} sessão(ões) criada(s), {} estreia(s) a caminho.",
+                filmesImportados, filmesRemovidos, sessoesCriadas, lancamentos);
+        return new Resultado(filmesImportados, filmesRemovidos, sessoesCriadas, lancamentos);
     }
 
     @Transactional

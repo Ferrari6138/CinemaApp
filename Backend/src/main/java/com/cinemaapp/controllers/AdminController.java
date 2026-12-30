@@ -80,7 +80,8 @@ public class AdminController {
         ra.addFlashAttribute("success",
                 resultado.filmesImportados() + " filme(s) importado(s), "
                         + resultado.filmesRemovidos() + " tirado(s) de cartaz, "
-                        + resultado.sessoesCriadas() + " sessão(ões) criada(s).");
+                        + resultado.sessoesCriadas() + " sessão(ões) criada(s), "
+                        + resultado.lancamentos() + " estreia(s) em breve.");
         return "redirect:/admin/dashboard";
     }
 }

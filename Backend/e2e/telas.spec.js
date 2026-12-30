@@ -70,7 +70,7 @@ const sessaoAoAcaso = async page => {
 };
 
 test('telas abertas cabem e têm alvos de toque', async ({page}) => {
-  for (const url of ['/filmes', '/filmes/1', '/reservas/sessao/1', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password?token=x', '/privacidade']) await conferir(page, url);
+  for (const url of ['/filmes', '/filmes/1', '/reservas/sessao/1', '/filmes/em-breve', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password?token=x', '/privacidade']) await conferir(page, url);
 });
 
 test('telas da administração cabem e têm alvos de toque', async ({page}) => {
