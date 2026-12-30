@@ -147,18 +147,29 @@ export async function fachada(alvo, op) {
   mostrar(0);
 
   const base = new THREE.Vector3(0, 2.4, 19), mira = new THREE.Vector3(0, 5, 0), rato = {x: 0, y: 0, vx: 0, vy: 0};
-  let entrada = null, pausado = false;
-  p.aoRedimensionar = asp => { base.z = Math.max(17.5, 9.6 / (2 * Math.tan(20 * Math.PI / 180) * asp)); mira.y = 5; };
+  let entrada = null, pausado = false, passeio3d = 0, alvoPasseio = 0, limite = 0, metros = 0;
+  // cabe sempre a marquise com os dois cartazes vizinhos inteiros, e a calçada fica livre para os botões
+  p.aoRedimensionar = asp => {
+    const T = Math.tan(20 * Math.PI / 180), meia0 = Math.max(17.5 * T * asp, 5.65), pode = filmes.length > 2 && meia0 < 8;
+    op.aoDeslizar?.(pode);
+    const chao = Math.min(.42, ((op.comandos?.offsetHeight ?? 56) + 30) / alvo.clientHeight);
+    base.z = Math.max(17.5, 11.3 / (2 * T * asp), 10.6 / (2 * T * (1 - chao)));
+    mira.y = 2 * T * base.z * (.5 - chao) + .1;
+    const meia = T * asp * base.z; metros = 2 * meia / alvo.clientWidth;
+    limite = pode ? 10.2 - meia : 0; alvoPasseio = Math.max(-limite, Math.min(limite, alvoPasseio));
+  };
   p.aoQuadro = (t, dt) => {
     rato.vx += (rato.x - rato.vx) * Math.min(1, dt * 3); rato.vy += (rato.y - rato.vy) * Math.min(1, dt * 3);
-    camera.position.set(base.x + rato.vx * 3.2, base.y - rato.vy * .9, base.z); camera.lookAt(mira);
+    const anda = Math.abs(alvoPasseio - passeio3d) > .004;
+    passeio3d += (alvoPasseio - passeio3d) * (parado ? 1 : Math.min(1, dt * 12));
+    camera.position.set(base.x + passeio3d + rato.vx * 3.2, base.y - rato.vy * .9, base.z); camera.lookAt(mira.x + passeio3d, mira.y, mira.z);
     if (entrada) {
       entrada.k = Math.min(1, entrada.k + dt / 1.5); const k = suave(entrada.k);
       camera.position.lerp(new THREE.Vector3(1.9, 1.75, .6), k); camera.lookAt(mira.x + 1.9 * k, mira.y + (1.7 - mira.y) * k, -3 * k);
       if (entrada.k === 1) { const f = entrada.fim; entrada = null; f(); }
       return true;
     }
-    if (parado || pausado) return Math.abs(rato.x - rato.vx) + Math.abs(rato.y - rato.vy) > .002;
+    if (parado || pausado) return anda || Math.abs(rato.x - rato.vx) + Math.abs(rato.y - rato.vy) > .002;
     piscar(t); vento(t);
     if ((trocar -= dt) < 0) { trocar = 4.5; mostrar(atual + 1); }
     return true;
@@ -169,10 +180,15 @@ export async function fachada(alvo, op) {
   el.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const c = el.getBoundingClientRect(); if (!parado) { rato.x = (e.clientX - c.left) / c.width * 2 - 1; rato.y = (e.clientY - c.top) / c.height * 2 - 1; } el.style.cursor = achar(e) ? 'pointer' : ''; });
   el.addEventListener('pointerleave', () => { rato.x = rato.y = 0; });
   let ini = null;
-  el.addEventListener('pointerdown', e => { ini = [e.clientX, e.clientY, rato.x]; });
-  el.addEventListener('pointermove', e => { if (ini && e.pointerType !== 'mouse' && !parado) rato.x = Math.max(-1.4, Math.min(1.4, ini[2] - (e.clientX - ini[0]) / 130)); });
+  el.addEventListener('pointerdown', e => { if (e.isPrimary) ini = [e.clientX, e.clientY, alvoPasseio, rato.x]; });
+  el.addEventListener('pointermove', e => { if (!ini) return;
+    if (limite) { alvoPasseio = Math.max(-limite, Math.min(limite, ini[2] - (e.clientX - ini[0]) * metros)); p.sujo = true; }
+    else if (e.pointerType !== 'mouse' && !parado) rato.x = Math.max(-1.4, Math.min(1.4, ini[3] - (e.clientX - ini[0]) / 130));
+  });
+  el.addEventListener('pointercancel', () => { ini = null; });
   addEventListener('pointerup', e => { const a = ini; ini = null; if (a && e.target === el && Math.hypot(e.clientX - a[0], e.clientY - a[1]) < 7) { const id = achar(e); if (id !== undefined) op.aoAbrir?.(id); } });
 
   p.iniciar();
+  if (op.comandos) { const ro = new ResizeObserver(() => p.fim ? ro.disconnect() : p.medir()); ro.observe(op.comandos); }
   return {mostrar, pausar(v) { pausado = v; }, entrar(fim) { if (parado || p.perdido) return fim(); entrada = {k: 0, fim}; }, destruir: p.destruir};
 }

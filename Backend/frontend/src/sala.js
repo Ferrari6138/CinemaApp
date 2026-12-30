@@ -308,10 +308,12 @@ export async function sala(alvo, op) {
     const achou = raio.intersectObject(poltronas)[0];
     return achou && ids[achou.instanceId];
   };
-  el.addEventListener('pointerdown', e => { toque = {x: e.clientX, y: e.clientY, andou: 0}; });
+  el.addEventListener('pointerdown', e => { if (!e.isPrimary) return; toque = {x: e.clientX, y: e.clientY, andou: 0}; });
   el.addEventListener('pointermove', e => {
     if (!toque) { if (e.pointerType === 'mouse') { const id = !vista && alvoEm(e); el.style.cursor = id && !op.ocupados.has(id) ? 'pointer' : 'grab'; } return; }
-    const dx = e.clientX - toque.x, dy = e.clientY - toque.y;
+    if (!e.isPrimary) return;
+    // com o dedo, arrastar na vertical é rolagem da página; só a horizontal gira a cena
+    const dx = e.clientX - toque.x, dy = e.pointerType === 'mouse' ? e.clientY - toque.y : 0;
     toque.x = e.clientX; toque.y = e.clientY; toque.andou += Math.abs(dx) + Math.abs(dy);
     if (toque.andou < 6) return;
     el.setPointerCapture?.(e.pointerId);

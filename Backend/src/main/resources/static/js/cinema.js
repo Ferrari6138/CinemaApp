@@ -19,7 +19,7 @@ const Cinema = (() => {
     let parado = false;
     botao.addEventListener('click', () => {
       parado = !parado; cena().pausar(parado);
-      botao.textContent = parado ? 'Continuar movimento' : 'Pausar movimento';
+      botao.textContent = parado ? 'Retomar' : 'Pausar'; botao.setAttribute('aria-label', parado ? 'Retomar o movimento da cena' : 'Pausar o movimento da cena');
     });
   }
 
@@ -27,9 +27,12 @@ const Cinema = (() => {
     try { await carregarCenas(); } catch { return; }
     if (!com3d()) return;
     const filmes = JSON.parse(raiz.dataset.filmes || '[]');
+    const comandos = raiz.querySelector('.comandos'), dica = document.createElement('p');
+    dica.className = 'dica-arrasto'; dica.textContent = 'Deslize para ver os cartazes'; dica.hidden = true; comandos.prepend(dica);
     let cena = vazio;
     try {
       cena = await Cine3D.fachada(raiz.querySelector('.cena'), {filmes, aoAbrir: id => { location.href = filmes.find(f => f.id === id).href; },
+        aoDeslizar: pode => { dica.hidden = !pode; }, comandos,
         aoPerder: () => raiz.classList.remove('com-3d'), aoVoltar: () => raiz.classList.add('com-3d')});
       raiz.classList.add('com-3d');
     } catch (e) { console.warn('Fachada 3D indisponível', e); return; }
@@ -45,14 +48,15 @@ const Cinema = (() => {
     const ids = botoes.map(b => b.dataset.seat), ocupados = new Set(botoes.filter(b => b.disabled).map(b => b.dataset.seat));
     const escolhidos = new Set(campo.value.split(',').filter(a => ids.includes(a) && !ocupados.has(a)));
     const preco = Number(raiz.dataset.preco), leitura = um('[data-leitura]'), verSala = um('[data-geral]');
-    let cena = vazio;
+    let cena = vazio, guardar = () => {};
     const ordenar = () => [...escolhidos].sort((a, b) => a[0].localeCompare(b[0]) || a.slice(1) - b.slice(1));
 
     function mostrar() {
       for (const b of botoes) b.setAttribute('aria-pressed', escolhidos.has(b.dataset.seat));
       const lista = ordenar();
       campo.value = lista.join(',');
-      um('[data-escolha]').textContent = lista.length ? lista.join(', ') : 'Nenhuma poltrona escolhida';
+      guardar();
+      um('[data-escolha]').textContent = lista.length ? lista.join(', ') : 'Escolha no mapa';
       um('[data-total]').textContent = brl(lista.length * preco);
       um('[data-continuar]').disabled = !lista.length;
       cena.atualizar();
@@ -81,6 +85,40 @@ const Cinema = (() => {
       const meio = grupo[n >> 1]; cena.sentar(meio); mostrar(); ler(meio);
     });
     verSala.addEventListener('click', () => { cena.geral(); ler(null); });
+    // em pé, a cena encolhe para uma faixa quando a pessoa rola até o mapa, e um botão a traz de volta
+    const palco = um('.palco'), ampliar = um('[data-ampliar]');
+    const encolher = () => {
+      if (!palco.isConnected) return;
+      const grande = palco.classList.contains('grande'), topo = parseFloat(getComputedStyle(palco).top);
+      palco.classList.toggle('mini', !grande && topo < 0 && palco.getBoundingClientRect().top <= topo + 2);
+    };
+    ampliar?.addEventListener('click', () => {
+      const grande = palco.classList.toggle('grande');
+      ampliar.textContent = grande ? 'Encolher a sala' : 'Ampliar a sala'; ampliar.setAttribute('aria-expanded', grande);
+      encolher(); requestAnimationFrame(encolher);
+    });
+    addEventListener('scroll', () => { encolher(); requestAnimationFrame(encolher); }, {passive: true}); addEventListener('resize', encolher);
+
+    // onde a poltrona fica menor que um dedo, o mapa pode crescer e rolar dentro do próprio quadro
+    const quadro = um('.quadro'), lupa = um('[data-ampliar-mapa]');
+    if (lupa) {
+      const medir = () => { lupa.hidden = !quadro.classList.contains('ampliado') && botoes[1].getBoundingClientRect().left - botoes[0].getBoundingClientRect().left >= 44; };
+      lupa.addEventListener('click', () => {
+        const maior = quadro.classList.toggle('ampliado');
+        lupa.textContent = maior ? 'Ver o mapa inteiro' : 'Ampliar mapa'; lupa.setAttribute('aria-pressed', maior);
+        const alvo = botoes.find(b => escolhidos.has(b.dataset.seat));
+        if (maior && alvo) quadro.scrollLeft = alvo.offsetLeft - quadro.clientWidth / 2;
+      });
+      new ResizeObserver(medir).observe(quadro);
+    }
+
+    // abrir ou fechar um dobrável pode recarregar a página: a escolha volta sozinha
+    const chave = 'poltronas:' + location.pathname;
+    try {
+      if (!escolhidos.size) for (const a of (sessionStorage.getItem(chave) || '').split(',')) if (ids.includes(a) && !ocupados.has(a)) escolhidos.add(a);
+      raiz.addEventListener('submit', () => sessionStorage.removeItem(chave));
+    } catch { /* navegação sem armazenamento */ }
+    guardar = () => { try { sessionStorage.setItem(chave, campo.value); } catch { /* idem */ } };
     mostrar(); ler(null);
     const area = um('.cena');
     area.classList.add('carregando');

@@ -20,3 +20,44 @@ jobs:
           cache: maven
       - run: mvn -B test
         working-directory: Backend
+
+  navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: cinema
+          POSTGRES_PASSWORD: teste
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/cinema
+      DB_USERNAME: postgres
+      DB_PASSWORD: teste
+      MAIL_USER: teste@example.com
+      MAIL_PASSWORD: teste
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mvn -B -q -DskipTests package
+        working-directory: Backend
+      - name: Subir o app
+        run: |
+          java -jar target/cinemaapp-*.jar > app.log 2>&1 &
+          timeout 90 sh -c 'until curl -sf localhost:8080/filmes > /dev/null; do sleep 2; done'
+        working-directory: Backend
+      - run: npm ci && npx playwright install --with-deps chromium webkit
+        working-directory: Backend/e2e
+      - run: npx playwright test --trace off
+        working-directory: Backend/e2e
+      - if: failure()
+        run: cat Backend/app.log

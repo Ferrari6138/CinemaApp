@@ -1,0 +1,183 @@
+const {test, expect} = require('@playwright/test');
+
+const SENHA = 'Teste123';
+
+/** Desliga o WebGL antes de a página carregar, como em um aparelho sem suporte. */
+const semWebGL = page => page.addInitScript(() => {
+  const original = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (tipo, ...resto) { return /webgl/.test(tipo) ? null : original.call(this, tipo, ...resto); };
+});
+
+async function entrar(page, email, senha) {
+  await page.goto('/auth/login');
+  await page.fill('#username', email); await page.fill('#password', senha);
+  await page.click('.ficha button[type=submit]');
+  await page.waitForURL(u => !u.pathname.startsWith('/auth'));
+}
+
+async function novaPessoa(page) {
+  const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+  await page.goto('/auth/register');
+  await page.fill('#nome', 'Pessoa de Teste'); await page.fill('#email', email); await page.fill('#senha', SENHA);
+  await page.click('.ficha button[type=submit]');
+  await page.waitForURL('**/auth/login**');
+  return email;
+}
+
+/** Nenhuma rolagem lateral da página. */
+async function semSobra(page, onde) {
+  const culpados = await page.evaluate(() => {
+    const l = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth <= l && document.body.scrollWidth <= l) return [];
+    return [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > l + 1).slice(0, 5).map(e => e.tagName + '.' + e.className);
+  });
+  expect.soft(culpados, `rolagem lateral em ${onde}`).toEqual([]);
+}
+
+/** Botões, links de ação e campos com 44 px de altura; campos com fonte de 16 px. Links no meio de um texto corrido ficam de fora. */
+async function toques(page, onde) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
+  const pequenos = await page.evaluate(() => [...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary')].filter(e => {
+    if (e.matches('.lugar,.pular,.prosa p a,.dica a') || e.closest('[aria-hidden=true]')) return false;
+    const alvo = e.matches('[type=checkbox]') ? e.closest('label') : e, c = alvo.getBoundingClientRect();
+    if (!c.width || !c.height || getComputedStyle(e).visibility === 'hidden') return false;
+    return c.height < 43.5 || (e.matches('input:not([type=checkbox]),select,textarea') && parseFloat(getComputedStyle(e).fontSize) < 16);
+  }).map(e => `${e.tagName} "${(e.textContent || e.name).trim().slice(0, 30)}" ${Math.round(e.getBoundingClientRect().height)}px`));
+  expect.soft(pequenos, `alvos pequenos em ${onde}`).toEqual([]);
+}
+
+async function conferir(page, url) {
+  const resposta = await page.goto(url);
+  expect(resposta.status(), url).toBeLessThan(400);
+  await page.evaluate(() => document.fonts.ready);
+  await semSobra(page, url); await toques(page, url);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await semSobra(page, url + ' com texto em 200%');
+}
+
+/** Escolhe poltronas livres, começando em um ponto diferente a cada teste para não disputar lugar com os outros. */
+async function escolher(page, n) {
+  const livres = await page.$$eval('.lugar:not(:disabled):not([data-especial])', b => b.map(x => x.dataset.seat));
+  const i = Math.floor(Math.random() * (livres.length - n)), ids = livres.slice(i, i + n);
+  for (const id of ids) await page.locator(`.lugar[data-seat="${id}"]`).click();
+  return ids.sort((a, b) => a[0].localeCompare(b[0]) || a.slice(1) - b.slice(1));
+}
+
+const sessaoAoAcaso = async page => {
+  await page.goto('/filmes');
+  const s = await page.$$eval('.canhoto', a => a.map(x => x.getAttribute('href')));
+  return s[Math.floor(Math.random() * s.length)];
+};
+
+test('telas abertas cabem e têm alvos de toque', async ({page}) => {
+  for (const url of ['/filmes', '/filmes/1', '/reservas/sessao/1', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password?token=x', '/privacidade']) await conferir(page, url);
+});
+
+test('telas da administração cabem e têm alvos de toque', async ({page}) => {
+  await entrar(page, 'admin@cinema.com', 'Admin123');
+  for (const url of ['/admin/dashboard', '/admin/filmes', '/admin/usuarios?busca=cinema.com', '/admin/cinemas', '/admin/cinemas/novo', '/filmes/1', '/filmes/editar/1', '/sessoes/nova/1', '/admin/reservas', '/ingressos', '/usuarios/perfil', '/usuarios/configuracoes']) await conferir(page, url);
+});
+
+test('sala: divisão da tela, poltronas ao alcance do dedo e rolagem', async ({page}) => {
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  const {width, height} = page.viewportSize(), lado = width >= 900 || (width > height && width >= 560);
+  const caixa = s => page.locator(s).first().boundingBox();
+  const barra = await caixa('.fechar'), cena = await caixa('.palco'), botao = await caixa('[data-continuar]');
+  expect(botao.y + botao.height, 'Continuar visível sem rolar').toBeLessThanOrEqual(height + 1);
+  if (lado) expect((await caixa('.lado')).x).toBeGreaterThan(cena.x + cena.width - 2);
+  else expect(cena.height + barra.height, 'cena e barra ocupam menos da metade').toBeLessThan(height / 2);
+
+  const passo = await page.evaluate(() => {
+    const p = s => document.querySelector(`[data-seat=${s}]`).getBoundingClientRect();
+    return Math.min(p('B2').left - p('B1').left, p('C1').top - p('B1').top);
+  });
+  expect(passo, 'poltrona ao alcance do dedo').toBeGreaterThanOrEqual(width >= 390 ? 31.9 : 24);
+  const lupa = page.locator('[data-ampliar-mapa]');
+  if (width < 390) await expect(lupa).toBeVisible();
+  if (await lupa.isVisible()) {
+    await lupa.click();
+    expect(await page.evaluate(() => document.querySelector('[data-seat=B2]').getBoundingClientRect().left - document.querySelector('[data-seat=B1]').getBoundingClientRect().left)).toBeGreaterThanOrEqual(44);
+    await semSobra(page, 'mapa ampliado');
+    await lupa.click();
+  }
+
+  // em um tablet alto, a página toda pode caber sem precisar encolher a cena
+  const rola = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight > document.querySelector('.palco').offsetHeight + 80);
+  if (!lado && (rola || width < 600)) {
+    await page.evaluate(() => scrollTo(0, 500));
+    await expect(page.locator('.palco')).toHaveClass(/mini/);
+    const visivel = await page.evaluate(() => { const c = document.querySelector('.palco').getBoundingClientRect(); return c.bottom - Math.max(0, c.top); });
+    expect(visivel).toBeLessThan(120);
+    await page.click('[data-ampliar]');
+    await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.palco').getBoundingClientRect().top))).toBe(0);
+    await page.waitForTimeout(400); // tempo de um segundo toque; antes disso o Playwright rola a página para reencontrar o botão
+    await page.click('[data-ampliar]');
+    await expect(page.locator('.palco')).toHaveClass(/mini/);
+  }
+  expect(await page.locator('.cena canvas').first().evaluate(c => getComputedStyle(c).touchAction)).toContain('pan-y');
+  expect(await page.locator('meta[name=viewport]').getAttribute('content')).not.toMatch(/user-scalable|maximum-scale/);
+});
+
+test('girar o aparelho ou recarregar não perde as poltronas', async ({page}) => {
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  const ids = (await escolher(page, 2)).join(',');
+  const {width, height} = page.viewportSize();
+  await page.setViewportSize({width: height, height: width});
+  await expect(page.locator('[name=assentos]')).toHaveValue(ids);
+  await semSobra(page, 'sala girada');
+  await page.reload();
+  await expect(page.locator('[name=assentos]')).toHaveValue(ids);
+});
+
+test('fachada: botões não cobrem o letreiro e os cartazes podem ser vistos', async ({page}) => {
+  await page.goto('/filmes');
+  await page.waitForSelector('.com-3d canvas');
+  const f = await page.locator('.fachada').boundingBox(), b = await page.locator('.fachada .bt').first().boundingBox();
+  expect(b.y, 'botões na faixa de baixo').toBeGreaterThan(f.y + f.height * .6);
+  await expect(page.locator('.dica-arrasto')).toBeVisible({visible: f.width / f.height < 1.25});
+});
+
+for (const webgl of [true, false]) {
+  test(`compra completa ${webgl ? 'com' : 'sem'} WebGL`, async ({page}) => {
+    const erros = [];
+    page.on('pageerror', e => erros.push(e.message));
+    if (!webgl) await semWebGL(page);
+    const email = await novaPessoa(page), sessao = await sessaoAoAcaso(page);
+
+    // escolhe como visitante; o login traz de volta para o mapa com a escolha
+    await page.goto(sessao);
+    await page.waitForSelector(webgl ? '.cena canvas:not(.plana)' : '.cena canvas.plana');
+    const ids = await escolher(page, 2);
+    await page.click('[data-continuar]');
+    await page.fill('#username', email); await page.fill('#password', SENHA); await page.click('.ficha button[type=submit]');
+    await expect(page.locator('[name=assentos]')).toHaveValue(ids.join(','));
+
+    await page.click('[data-continuar]');
+    await page.waitForSelector('.relogio');
+    await semSobra(page, 'pagamento'); await toques(page, 'pagamento');
+    await page.click('text=Simular pagamento');
+    await expect(page.locator('.codigo')).toHaveText(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    await expect(page.locator('.fatos')).toContainText(ids.join(', '));
+    await semSobra(page, 'ingresso'); await toques(page, 'ingresso');
+    await page.goto('/reservas/minhas');
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await semSobra(page, 'meus ingressos'); await toques(page, 'meus ingressos');
+    expect(erros).toEqual([]);
+  });
+}
+
+test('a placa de vídeo cai e volta sem perder as poltronas', async ({page}) => {
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  const ids = (await escolher(page, 2)).join(',');
+  await page.evaluate(() => { window.placa = document.querySelector('.cena canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); placa.loseContext(); });
+  await expect(page.locator('.cena canvas.plana')).toBeVisible();
+  await expect(page.locator('[name=assentos]')).toHaveValue(ids);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => placa.restoreContext());
+  await expect(page.locator('.cena canvas.plana')).toHaveCount(0);
+  await expect(page.locator('.cena canvas')).toBeVisible();
+  await expect(page.locator('[name=assentos]')).toHaveValue(ids);
+});

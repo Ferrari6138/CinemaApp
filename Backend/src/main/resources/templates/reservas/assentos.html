@@ -14,8 +14,9 @@
             <div class="comandos">
                 <div class="leitura" data-leitura aria-live="polite"></div>
                 <div class="linha">
-                    <button type="button" class="bt luz mini" data-geral hidden>Ver a sala inteira</button>
-                    <button type="button" class="bt mini" data-pausar hidden>Pausar movimento</button>
+                    <button type="button" class="bt luz mini" data-ampliar aria-expanded="false">Ampliar a sala</button>
+                    <button type="button" class="bt luz mini" data-geral hidden>Sala inteira</button>
+                    <button type="button" class="bt mini" data-pausar aria-label="Pausar o movimento da cena" hidden>Pausar</button>
                 </div>
             </div>
         </div>
@@ -34,17 +35,17 @@
                 <button type="button" class="bt claro" data-melhores>Achar os melhores lugares</button>
             </div>
             <p data-sem-grupo role="status" hidden></p>
-            <div class="mapa" role="group" aria-label="Mapa de poltronas">
+            <div class="quadro"><div class="mapa" role="group" aria-label="Mapa de poltronas">
                 <div class="tela">Tela</div>
                 <th:block th:each="fila : ${ {'A','B','C','D','E','F','G','H','I','J'} }" th:if="${assentosDaSala.contains(fila + '1')}">
                     <span class="fila" th:text="${fila}">A</span><th:block th:each="n : ${ {1,2,3,4,5} }" th:with="a=${fila + n}, ocupado=${assentosOcupados.contains(fila + n)}"><button th:if="${assentosDaSala.contains(a)}" type="button" class="lugar" th:attr="data-seat=${a}, aria-label=${'Poltrona ' + a + (ocupado ? ', ocupada' : '')}" aria-pressed="false" th:disabled="${ocupado}" th:text="${n}">1</button><span th:unless="${assentosDaSala.contains(a)}"></span></th:block><span></span><th:block th:each="n : ${ {6,7,8,9,10} }" th:with="a=${fila + n}, ocupado=${assentosOcupados.contains(fila + n)}"><button th:if="${assentosDaSala.contains(a)}" type="button" class="lugar" th:attr="data-seat=${a}, aria-label=${'Poltrona ' + a + (ocupado ? ', ocupada' : '')}" aria-pressed="false" th:disabled="${ocupado}" th:text="${n}">1</button><span th:unless="${assentosDaSala.contains(a)}"></span></th:block>
                 </th:block>
-            </div>
-            <div class="legenda"><span><i></i>Livre</span><span><i class="esc"></i>Sua escolha</span><span><i class="ocu"></i>Ocupada</span></div>
+            </div></div>
+            <div class="legenda"><span><i></i>Livre</span><span><i class="esc"></i>Sua escolha</span><span><i class="ocu"></i>Ocupada</span><button type="button" class="bt claro mini" data-ampliar-mapa aria-pressed="false" hidden>Ampliar mapa</button></div>
             <input th:if="${user != null}" type="hidden" name="sessaoId" th:value="${sessao.id}">
             <input type="hidden" name="assentos" th:value="${escolhidos}">
             <div class="fechar">
-                <div class="escolha" data-escolha aria-live="polite">Nenhuma poltrona escolhida</div>
+                <div class="escolha" data-escolha aria-live="polite">Escolha no mapa</div>
                 <div class="total" data-total></div>
                 <button class="bt principal" type="submit" data-continuar disabled th:text="${user != null ? 'Continuar' : 'Entrar e continuar'}">Continuar</button>
             </div>

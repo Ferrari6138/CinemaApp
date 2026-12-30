@@ -108,11 +108,13 @@ export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
   alvo.append(r.domElement);
   const cena = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, 1, .05, 120);
   const p = {r, cena, camera, aoRedimensionar: null, aoQuadro: null, visivel: true, sujo: true, fim: false, perdido: false};
+  let antes = 0, seguidos = false;
   const medir = () => {
     const l = alvo.clientWidth, a = alvo.clientHeight;
     if (!l || !a) return;
     r.setSize(l, a, false); camera.aspect = l / a;
     p.aoRedimensionar?.(l / a); camera.updateProjectionMatrix(); p.sujo = true;
+    if (seguidos && !p.perdido) r.render(cena, camera); // mudar o tamanho apaga o canvas: redesenha antes de aparecer
   };
   p.medir = medir;
   const ro = new ResizeObserver(medir); ro.observe(alvo);
@@ -121,7 +123,6 @@ export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
   r.domElement.addEventListener('webglcontextlost', e => { if (p.fim) return; e.preventDefault(); p.perdido = true; r.domElement.hidden = true; aoPerder?.(); });
   r.domElement.addEventListener('webglcontextrestored', () => { if (p.fim) return; p.perdido = false; r.domElement.hidden = false; r.shadowMap.needsUpdate = true; p.aoRefazer?.(); medir(); aoVoltar?.(); });
   const passo = ritmo(r, medir, p);
-  let antes = 0, seguidos = false;
   const quadro = t => {
     if (p.fim) return;
     if (!alvo.isConnected) return p.destruir();
