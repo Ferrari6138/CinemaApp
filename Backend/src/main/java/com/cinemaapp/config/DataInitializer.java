@@ -187,7 +187,7 @@ public class DataInitializer {
                     sessao(f2, campinas2, base.plusDays(2).withHour(17), "Sala 1", 100),
 
                     sessao(f3, campinas1, base.withHour(13), "Sala 3", 80),
-                    sessao(f3, campinas2, base.withHour(16), "Sala 2", 100),
+                    sessao(f3, campinas2, base.withHour(16), "Sala 4", 100),
                     sessao(f3, campinas1, base.plusDays(1).withHour(21), "Sala 1", 100),
 
                     sessao(f4, campinas2, base.withHour(11), "Sala 4", 100),
@@ -198,14 +198,14 @@ public class DataInitializer {
                     sessao(f5, campinas2, base.withHour(22), "Sala 3", 80),
                     sessao(f5, campinas1, base.plusDays(2).withHour(21), "Sala 2", 100),
 
-                    sessao(f6, campinas2, base.withHour(14), "Sala 2", 100),
+                    sessao(f6, campinas2, base.withHour(14), "Sala 1", 100),
                     sessao(f6, campinas1, base.withHour(17), "Sala 1", 100),
                     sessao(f6, campinas2, base.plusDays(1).withHour(19), "Sala 3", 80),
 
                     sessao(f7, campinas1, base.withHour(16), "Sala 3", 80),
                     sessao(f7, campinas2, base.plusDays(1).withHour(18), "Sala 2", 100),
 
-                    sessao(f8, campinas1, base.withHour(18), "Sala 1", 100),
+                    sessao(f8, campinas1, base.withHour(18), "Sala 4", 100),
                     sessao(f8, campinas2, base.withHour(21), "Sala 2", 100),
                     sessao(f8, campinas1, base.plusDays(2).withHour(20), "Sala 3", 80)
                 );

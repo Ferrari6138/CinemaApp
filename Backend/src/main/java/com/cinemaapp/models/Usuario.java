@@ -42,6 +42,9 @@ public class Usuario implements UserDetails {
     @Column(nullable = true)
     private String avatar;
 
+    // Sem "nullable = false": coluna nova numa tabela que já tem linhas; null = não bloqueado
+    private Boolean bloqueado = false;
+
 
     public Usuario() {
     }
@@ -89,6 +92,10 @@ public class Usuario implements UserDetails {
 
     public void setAvatar(String avatar) {this.avatar = avatar;}
 
+    public boolean isBloqueado() { return Boolean.TRUE.equals(bloqueado); }
+
+    public void setBloqueado(boolean bloqueado) { this.bloqueado = bloqueado; }
+
     public String getRole() {
         return role;
     }
@@ -127,7 +134,7 @@ public class Usuario implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        return true;
+        return !isBloqueado();
     }
 
     @Override

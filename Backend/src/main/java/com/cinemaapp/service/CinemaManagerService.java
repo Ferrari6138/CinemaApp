@@ -43,6 +43,7 @@ public class CinemaManagerService {
     private final GeneroRepository generoRepository;
     private final SessaoRepository sessaoRepository;
     private final CinemaRepository cinemaRepository;
+    private final SessaoService sessaoService;
 
     @Value("${app.cinema.preco-padrao:28.00}")
     private BigDecimal precoPadrao;
@@ -64,12 +65,13 @@ public class CinemaManagerService {
 
     public CinemaManagerService(TmdbClient tmdbClient, FilmeRepository filmeRepository,
                                  GeneroRepository generoRepository, SessaoRepository sessaoRepository,
-                                 CinemaRepository cinemaRepository) {
+                                 CinemaRepository cinemaRepository, SessaoService sessaoService) {
         this.tmdbClient = tmdbClient;
         this.filmeRepository = filmeRepository;
         this.generoRepository = generoRepository;
         this.sessaoRepository = sessaoRepository;
         this.cinemaRepository = cinemaRepository;
+        this.sessaoService = sessaoService;
     }
 
     public record Resultado(int filmesImportados, int filmesRemovidos, int sessoesCriadas) {}
@@ -190,10 +192,6 @@ public class CinemaManagerService {
                             if (criadas >= faltam) break busca;
 
                             LocalDateTime dataHora = dia.atTime(LocalTime.parse(horarioStr.trim()));
-                            if (sessaoRepository.existsByDataHoraAndSalaAndCinemaId(dataHora, sala, cinema.getId())) {
-                                continue; // sala já ocupada nesse horário, nesse cinema
-                            }
-
                             Sessao sessao = new Sessao();
                             sessao.setFilme(filme);
                             sessao.setCinema(cinema);
@@ -201,6 +199,9 @@ public class CinemaManagerService {
                             sessao.setSala(sala);
                             sessao.setCapacidade(capacidadePadrao);
                             sessao.setAtiva(true);
+                            if (sessaoService.buscarConflito(sessao).isPresent()) {
+                                continue; // sala já ocupada durante essa exibição, nesse cinema
+                            }
                             sessaoRepository.save(sessao);
                             criadas++;
                             totalCriadas++;

@@ -21,6 +21,11 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
     @Query("SELECT s FROM Sessao s WHERE s.id = :id")
     Optional<Sessao> findByIdParaReserva(@Param("id") Long id);
 
+    // Mesma trava, para que nenhuma reserva entre enquanto o filme é excluído
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Sessao s WHERE s.filme.id = :filmeId ORDER BY s.id")
+    List<Sessao> findByFilmeIdParaExclusao(@Param("filmeId") Long filmeId);
+
     List<Sessao> findByFilmeIdAndAtivaTrue(Long filmeId);
 
     @Query("SELECT s FROM Sessao s WHERE s.filme.id = :filmeId AND s.ativa = true AND s.dataHora > :agora ORDER BY s.dataHora ASC")
@@ -29,9 +34,11 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
     @Query("SELECT s FROM Sessao s WHERE s.ativa = true ORDER BY s.dataHora ASC")
     List<Sessao> findAllAtivas();
 
-    // usado pelo gestor automático: uma sala de um cinema não pode ter duas sessões
-    // (de filmes diferentes ou não) no mesmo horário
-    boolean existsByDataHoraAndSalaAndCinemaId(LocalDateTime dataHora, String sala, Long cinemaId);
+    // candidatas a conflito de sala; SessaoService compara os horários
+    @Query("SELECT s FROM Sessao s JOIN FETCH s.filme WHERE s.ativa = true AND s.cinema.id = :cinemaId "
+            + "AND s.sala = :sala AND s.dataHora > :de AND s.dataHora < :ate ORDER BY s.dataHora")
+    List<Sessao> findAtivasNaSala(@Param("cinemaId") Long cinemaId, @Param("sala") String sala,
+                                  @Param("de") LocalDateTime de, @Param("ate") LocalDateTime ate);
 
     // backfill: sessões antigas criadas antes do campo cinema existir
     List<Sessao> findByCinemaIsNull();

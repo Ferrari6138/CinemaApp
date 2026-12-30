@@ -4,6 +4,8 @@ import com.cinemaapp.models.PasswordResetToken;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.PasswordResetTokenRepository;
 import com.cinemaapp.repository.UsuarioRepository;
+import com.cinemaapp.service.UsuarioAdminService;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -24,9 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -36,6 +40,7 @@ class ContaTests {
     @Autowired private MockMvc mvc;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private PasswordResetTokenRepository tokenRepository;
+    @Autowired private UsuarioAdminService usuarioAdminService;
     @Autowired private PasswordEncoder passwordEncoder;
     @MockitoBean private JavaMailSender mailSender;
 
@@ -102,6 +107,37 @@ class ContaTests {
                 .andExpect(redirectedUrl("/auth/forgot-password"))
                 .andExpect(flash().attributeExists("error"));
         assertThat(tokensDe(usuario)).isEmpty();
+    }
+
+    @Test
+    void bloquearDerrubaOLoginAbertoEImpedeNovoLogin() throws Exception {
+        Usuario usuario = novoUsuario();
+        Cookie login = entrar(usuario).andExpect(redirectedUrl("/filmes")).andReturn().getResponse().getCookie("CINEMA_SESSION");
+        mvc.perform(get("/filmes").cookie(login)).andExpect(status().isOk());
+
+        usuarioAdminService.definirBloqueio(usuario.getId(), true, "admin@cinema.com");
+
+        mvc.perform(get("/filmes").cookie(login)).andExpect(status().is3xxRedirection());
+        entrar(usuario).andExpect(redirectedUrl("/auth/login?error=true"));
+
+        usuarioAdminService.definirBloqueio(usuario.getId(), false, "admin@cinema.com");
+        entrar(usuario).andExpect(redirectedUrl("/filmes"));
+    }
+
+    @Test
+    void perderOPerfilDeAdminValeImediatamente() throws Exception {
+        Usuario usuario = novoUsuario();
+        usuarioAdminService.definirAdmin(usuario.getId(), true, "admin@cinema.com");
+        Cookie login = entrar(usuario).andReturn().getResponse().getCookie("CINEMA_SESSION");
+        mvc.perform(get("/admin/usuarios").cookie(login)).andExpect(status().isOk());
+
+        usuarioAdminService.definirAdmin(usuario.getId(), false, "admin@cinema.com");
+
+        mvc.perform(get("/admin/usuarios").cookie(login)).andExpect(status().is3xxRedirection());
+    }
+
+    private ResultActions entrar(Usuario usuario) throws Exception {
+        return mvc.perform(post("/auth/login").param("username", usuario.getEmail()).param("password", "Antiga123"));
     }
 
     private ResultActions pedirRecuperacao(Usuario usuario) throws Exception {

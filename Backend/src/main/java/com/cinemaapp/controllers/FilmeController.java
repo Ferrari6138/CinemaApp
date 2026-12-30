@@ -7,6 +7,7 @@ import com.cinemaapp.models.Sessao;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.CinemaRepository;
 import com.cinemaapp.repository.GeneroRepository;
+import com.cinemaapp.service.ExclusaoBloqueadaException;
 import com.cinemaapp.service.FilmeService;
 import com.cinemaapp.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Value;
@@ -182,7 +183,12 @@ public class FilmeController {
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{id}/deletar")
     public String deletarFilme(@PathVariable Long id, RedirectAttributes ra) {
-        filmeService.deleteById(id);
+        try {
+            filmeService.deleteById(id);
+        } catch (ExclusaoBloqueadaException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+            return "redirect:/filmes/" + id;
+        }
         ra.addFlashAttribute("success", "Filme removido.");
         return "redirect:/filmes";
     }

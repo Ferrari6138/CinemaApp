@@ -2,7 +2,10 @@ package com.cinemaapp.service;
 
 import com.cinemaapp.models.Filme;
 import com.cinemaapp.repository.FilmeRepository;
+import com.cinemaapp.repository.ReservaRepository;
+import com.cinemaapp.repository.SessaoRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,9 +13,14 @@ import java.util.Optional;
 public class FilmeService {
 
     private final FilmeRepository filmeRepository;
+    private final SessaoRepository sessaoRepository;
+    private final ReservaRepository reservaRepository;
 
-    public FilmeService(FilmeRepository filmeRepository) {
+    public FilmeService(FilmeRepository filmeRepository, SessaoRepository sessaoRepository,
+                        ReservaRepository reservaRepository) {
         this.filmeRepository = filmeRepository;
+        this.sessaoRepository = sessaoRepository;
+        this.reservaRepository = reservaRepository;
     }
 
     public List<Filme> findAll() {
@@ -36,7 +44,18 @@ public class FilmeService {
         return filmeRepository.save(filme);
     }
 
+    /**
+     * Exclui o filme e suas sessões, a menos que haja reservas confirmadas: elas seriam
+     * apagadas junto.
+     */
+    @Transactional
     public void deleteById(Long id) {
+        sessaoRepository.findByFilmeIdParaExclusao(id);
+        long confirmadas = reservaRepository.countBySessaoFilmeIdAndStatus(id, "CONFIRMADA");
+        if (confirmadas > 0) {
+            throw new ExclusaoBloqueadaException("Este filme tem " + confirmadas
+                    + " reserva(s) confirmada(s). Para escondê-lo dos clientes, edite o filme e desmarque \"Em cartaz\".");
+        }
         filmeRepository.deleteById(id);
     }
 

@@ -60,6 +60,12 @@ public class Sessao {
     public Boolean getAtiva() { return ativa; }
     public void setAtiva(Boolean ativa) { this.ativa = ativa; }
 
+    // Filmes sem duração cadastrada contam como 2 horas
+    public LocalDateTime getTermino() {
+        Integer duracao = filme.getDuracao();
+        return dataHora.plusMinutes(duracao != null && duracao > 0 ? duracao : 120);
+    }
+
     public boolean isAbertaParaReserva() {
         return Boolean.TRUE.equals(ativa) && dataHora.isAfter(LocalDateTime.now());
     }

@@ -27,6 +27,14 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
 
     List<Reserva> findBySessaoIdAndStatus(Long sessaoId, String status);
 
+    long countBySessaoIdAndStatus(Long sessaoId, String status);
+
+    long countBySessaoFilmeIdAndStatus(Long filmeId, String status);
+
+    // pares [id do usuário, total de reservas confirmadas]
+    @Query("SELECT r.usuario.id, COUNT(r) FROM Reserva r WHERE r.status = 'CONFIRMADA' GROUP BY r.usuario.id")
+    List<Object[]> countConfirmadasPorUsuario();
+
     @Query("SELECT COUNT(r) FROM Reserva r WHERE r.status = 'CONFIRMADA'")
     Long countConfirmadas();
 

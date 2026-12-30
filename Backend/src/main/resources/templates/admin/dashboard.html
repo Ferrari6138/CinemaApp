@@ -68,6 +68,9 @@
         <a th:href="@{/filmes}" class="btn btn-ghost btn-sm">
             <i class="bi bi-collection-play me-1"></i>Gerenciar Filmes
         </a>
+        <a th:href="@{/admin/usuarios}" class="btn btn-ghost btn-sm">
+            <i class="bi bi-people me-1"></i>Usuários
+        </a>
         <form th:action="@{/admin/gestor/executar}" method="post"
               onsubmit="return confirm('Buscar lançamentos recentes no TMDB e gerar sessões futuras agora?')">
             <button type="submit" class="btn btn-outline-warning btn-sm">

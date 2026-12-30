@@ -5,6 +5,7 @@ import com.cinemaapp.models.Sessao;
 import com.cinemaapp.repository.ReservaRepository;
 import com.cinemaapp.repository.SessaoRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -39,8 +40,33 @@ public class SessaoService {
         return sessaoRepository.save(sessao);
     }
 
+    /**
+     * Exclui a sessão, a menos que haja reservas confirmadas: elas seriam apagadas junto.
+     */
+    @Transactional
     public void deleteById(Long id) {
+        sessaoRepository.findByIdParaReserva(id);
+        long confirmadas = reservaRepository.countBySessaoIdAndStatus(id, "CONFIRMADA");
+        if (confirmadas > 0) {
+            throw new ExclusaoBloqueadaException("Esta sessão tem " + confirmadas
+                    + " reserva(s) confirmada(s). Cancele as reservas antes de excluir.");
+        }
         sessaoRepository.deleteById(id);
+    }
+
+    /**
+     * Procura outra sessão ativa que ocupe a mesma sala do mesmo cinema em algum momento
+     * da exibição. Uma sessão pode começar no minuto em que a anterior termina.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Sessao> buscarConflito(Sessao nova) {
+        LocalDateTime inicio = nova.getDataHora();
+        LocalDateTime fim = nova.getTermino();
+        return sessaoRepository.findAtivasNaSala(nova.getCinema().getId(), nova.getSala(), inicio.minusDays(1), fim)
+                .stream()
+                .filter(s -> !s.getId().equals(nova.getId()))
+                .filter(s -> s.getTermino().isAfter(inicio))
+                .findFirst();
     }
 
     public Set<String> getAssentosOcupados(Long sessaoId) {

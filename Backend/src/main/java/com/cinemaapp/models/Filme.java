@@ -65,8 +65,16 @@ public class Filme {
     public Integer getDuracao() { return duracao; }
     public void setDuracao(Integer duracao) { this.duracao = duracao; }
 
-    public String getClassificacao() { return classificacao; }
-    public void setClassificacao(String classificacao) { this.classificacao = classificacao; }
+    public String getClassificacao() { return normalizarClassificacao(classificacao); }
+    public void setClassificacao(String classificacao) { this.classificacao = normalizarClassificacao(classificacao); }
+
+    // Formato único: "L", "10", "12", "14", "16" ou "18"; null quando não informada.
+    // Aplicado também na leitura porque o banco pode ter "14+", "Livre" ou "" de versões antigas.
+    private static String normalizarClassificacao(String valor) {
+        if (valor == null || valor.isBlank()) return null;
+        String limpo = valor.trim().replace("+", "");
+        return limpo.equalsIgnoreCase("Livre") ? "L" : limpo;
+    }
 
     public String getImagem() { return imagem; }
     public void setImagem(String imagem) { this.imagem = imagem; }

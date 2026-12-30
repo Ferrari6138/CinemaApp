@@ -21,7 +21,7 @@
             <i class="bi bi-check-circle me-2"></i><span th:text="${message}">Mensagem</span>
         </div>
         <div th:if="${param.error}" class="alert alert-cinema alert-danger mb-3">
-            <i class="bi bi-exclamation-circle me-2"></i>Email ou senha incorretos.
+            <i class="bi bi-exclamation-circle me-2"></i>Email ou senha incorretos, ou conta bloqueada.
         </div>
         <div th:if="${param.logout}" class="alert alert-cinema alert-success mb-3">
             <i class="bi bi-check-circle me-2"></i>Logout realizado com sucesso.

@@ -49,9 +49,9 @@
                             <div class="col-md-4">
                                 <label class="form-label">Classificação</label>
                                 <select name="classificacao" class="form-select">
-                                    <option value="">Livre</option>
-                                    <option th:each="c : ${ {'10+','12+','14+','16+','18+'} }"
-                                            th:value="${c}" th:text="${c}"
+                                    <option value="">Não informada</option>
+                                    <option th:each="c : ${ {'L','10','12','14','16','18'} }"
+                                            th:value="${c}" th:text="${c == 'L' ? 'Livre' : c + ' anos'}"
                                             th:selected="${filme.classificacao == c}"></option>
                                 </select>
                             </div>
