@@ -3,6 +3,7 @@ package com.cinemaapp.config;
 import com.cinemaapp.models.*;
 import com.cinemaapp.repository.*;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,6 +15,13 @@ import java.util.List;
 
 @Configuration
 public class DataInitializer {
+
+    // Senhas das duas contas iniciais. As padrão são públicas: troque antes de abrir o site na internet.
+    @Value("${app.senha-inicial.admin}")
+    private String senhaAdmin;
+
+    @Value("${app.senha-inicial.cliente}")
+    private String senhaCliente;
 
     @Bean
     CommandLineRunner initDatabase(UsuarioRepository usuarioRepository,
@@ -52,17 +60,17 @@ public class DataInitializer {
                 Usuario admin = new Usuario();
                 admin.setNome("Administrador");
                 admin.setEmail("admin@cinema.com");
-                admin.setSenha(passwordEncoder.encode("Admin123"));
+                admin.setSenha(passwordEncoder.encode(senhaAdmin));
                 admin.setRole("ADMIN");
 
                 Usuario cliente = new Usuario();
                 cliente.setNome("Cliente Teste");
                 cliente.setEmail("cliente@cinema.com");
-                cliente.setSenha(passwordEncoder.encode("Cliente123"));
+                cliente.setSenha(passwordEncoder.encode(senhaCliente));
                 cliente.setRole("USER");
 
                 usuarioRepository.saveAll(List.of(admin, cliente));
-                System.out.println("Usuários criados: admin@cinema.com / Admin123");
+                System.out.println("Usuários iniciais criados: admin@cinema.com e cliente@cinema.com");
             }
 
             // Criar gêneros padrão

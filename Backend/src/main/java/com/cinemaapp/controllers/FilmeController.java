@@ -9,8 +9,15 @@ import com.cinemaapp.repository.CinemaRepository;
 import com.cinemaapp.repository.GeneroRepository;
 import com.cinemaapp.service.ExclusaoBloqueadaException;
 import com.cinemaapp.service.FilmeService;
+import com.cinemaapp.service.ImagemService;
+import com.cinemaapp.service.SessaoService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.text.Normalizer;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import com.cinemaapp.service.UsuarioService;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,11 +28,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,11 +43,16 @@ public class FilmeController {
     private final GeneroRepository generoRepository;
     private final CinemaRepository cinemaRepository;
 
-    @Value("${app.upload.dir}")
-    private String uploadDir;
+    private final SessaoService sessaoService;
+    private final ImagemService imagemService;
+    private final ObjectMapper objectMapper;
 
     public FilmeController(FilmeService filmeService, UsuarioService usuarioService,
-                            GeneroRepository generoRepository, CinemaRepository cinemaRepository) {
+                            GeneroRepository generoRepository, CinemaRepository cinemaRepository,
+                           SessaoService sessaoService, ImagemService imagemService, ObjectMapper objectMapper) {
+        this.sessaoService = sessaoService;
+        this.imagemService = imagemService;
+        this.objectMapper = objectMapper;
         this.filmeService = filmeService;
         this.usuarioService = usuarioService;
         this.generoRepository = generoRepository;
@@ -69,32 +77,58 @@ public class FilmeController {
         return usuario != null && "ADMIN".equals(usuario.getRole());
     }
 
+    /** Um filme da programação com os próximos horários dele. */
+    public record ItemDaProgramacao(Filme filme, List<Sessao> sessoes) {}
+
     @GetMapping
-    public String listarFilmes(
+    public String programacao(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Long generoId,
-            Model model) {
-        Usuario usuario = getAuthenticatedUser();
-        model.addAttribute("user", usuario);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,
+            Model model) throws JsonProcessingException {
+        List<Filme> emCartaz = filmeService.findAll().stream().filter(Filme::isEmCartaz).toList();
+        Map<Long, List<Sessao>> sessoes = sessaoService.futurasPorFilme();
 
-        List<Filme> filmes;
-        if (generoId != null) {
-            filmes = filmeService.findByGenero(generoId);
-        } else if (q != null && !q.isBlank()) {
-            filmes = filmeService.search(q);
-        } else {
-            filmes = filmeService.findAll();
-        }
+        String busca = q == null ? "" : semAcento(q.trim());
+        List<ItemDaProgramacao> programacao = emCartaz.stream()
+                .filter(f -> semAcento(f.getTitulo()).contains(busca))
+                .filter(f -> generoId == null || f.getGeneros().stream().anyMatch(g -> g.getId().equals(generoId)))
+                .map(f -> new ItemDaProgramacao(f, sessoes.getOrDefault(f.getId(), List.of()).stream()
+                        .filter(s -> dia == null || s.getDataHora().toLocalDate().equals(dia)).toList()))
+                .filter(item -> dia == null || !item.sessoes().isEmpty())
+                .toList();
 
-        if (!isAdmin(usuario)) {
-            filmes = filmes.stream().filter(Filme::isEmCartaz).toList();
-        }
-
-        model.addAttribute("filmes", filmes);
+        model.addAttribute("user", getAuthenticatedUser());
+        model.addAttribute("programacao", programacao);
+        model.addAttribute("fachada", dadosDaFachada(emCartaz, sessoes));
+        model.addAttribute("dias", emCartaz.stream().flatMap(f -> sessoes.getOrDefault(f.getId(), List.of()).stream())
+                .map(s -> s.getDataHora().toLocalDate()).distinct().sorted().limit(7).toList());
         model.addAttribute("generos", generoRepository.findAll());
         model.addAttribute("q", q);
         model.addAttribute("generoId", generoId);
+        model.addAttribute("dia", dia);
         return "filmes/list";
+    }
+
+    // Lido pela cena 3D em cinema.js; o Thymeleaf escapa o texto ao pôr no atributo
+    private String dadosDaFachada(List<Filme> filmes, Map<Long, List<Sessao>> sessoes) throws JsonProcessingException {
+        List<Map<String, Object>> dados = new ArrayList<>();
+        for (Filme f : filmes.stream().limit(8).toList()) {
+            List<Sessao> proximas = sessoes.getOrDefault(f.getId(), List.of());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", f.getId());
+            item.put("titulo", f.getTitulo());
+            item.put("imagem", f.getCapaUrl());
+            item.put("href", "/filmes/" + f.getId());
+            item.put("horario", proximas.isEmpty() ? "em breve"
+                    : proximas.get(0).getDiaCurto() + "  " + proximas.get(0).getHora() + "  " + proximas.get(0).getSala());
+            dados.add(item);
+        }
+        return objectMapper.writeValueAsString(dados);
+    }
+
+    private static String semAcento(String texto) {
+        return Normalizer.normalize(texto, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase();
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -114,13 +148,18 @@ public class FilmeController {
             @RequestParam("preco") String precoStr,
             @RequestParam(value = "emCartaz", required = false) Boolean emCartaz,
             @RequestParam(value = "generoIds", required = false) List<Long> generoIds,
-            RedirectAttributes ra) throws IOException {
+            RedirectAttributes ra) {
 
         filme.setPreco(parseBigDecimal(precoStr));
         filme.setEmCartaz(Boolean.TRUE.equals(emCartaz));
 
         if (!file.isEmpty()) {
-            filme.setImagem(salvarImagem(file));
+            try {
+                filme.setImagem(imagemService.salvar(file));
+            } catch (IllegalArgumentException e) {
+                ra.addFlashAttribute("error", e.getMessage());
+                return "redirect:/filmes/novo";
+            }
         }
 
         if (generoIds != null) {
@@ -129,7 +168,7 @@ public class FilmeController {
 
         filmeService.save(filme);
         ra.addFlashAttribute("success", "Filme cadastrado com sucesso!");
-        return "redirect:/filmes";
+        return "redirect:/filmes/" + filme.getId();
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -152,7 +191,7 @@ public class FilmeController {
             @RequestParam("preco") String precoStr,
             @RequestParam(value = "emCartaz", required = false) Boolean emCartaz,
             @RequestParam(value = "generoIds", required = false) List<Long> generoIds,
-            RedirectAttributes ra) throws IOException {
+            RedirectAttributes ra) {
 
         Filme existente = filmeService.findById(id).orElse(null);
         if (existente == null) return "redirect:/filmes";
@@ -166,7 +205,12 @@ public class FilmeController {
         existente.setEmCartaz(Boolean.TRUE.equals(emCartaz));
 
         if (!file.isEmpty()) {
-            existente.setImagem(salvarImagem(file));
+            try {
+                existente.setImagem(imagemService.salvar(file));
+            } catch (IllegalArgumentException e) {
+                ra.addFlashAttribute("error", e.getMessage());
+                return "redirect:/filmes/editar/" + id;
+            }
         }
 
         if (generoIds != null) {
@@ -196,8 +240,9 @@ public class FilmeController {
     @GetMapping("/{id}")
     public String detalhesFilme(@PathVariable Long id, Model model) {
         Filme filme = filmeService.findById(id).orElse(null);
-        if (filme == null) return "redirect:/filmes";
-        model.addAttribute("user", getAuthenticatedUser());
+        Usuario usuario = getAuthenticatedUser();
+        if (filme == null || (!filme.isEmCartaz() && !isAdmin(usuario))) return "redirect:/filmes";
+        model.addAttribute("user", usuario);
         model.addAttribute("filme", filme);
         model.addAttribute("sessoesPorCinema", agruparSessoesPorCinema(filme));
         return "filmes/detalhes";
@@ -224,14 +269,5 @@ public class FilmeController {
         } catch (NumberFormatException e) {
             return BigDecimal.ZERO;
         }
-    }
-
-    private String salvarImagem(MultipartFile file) throws IOException {
-        String nomeOriginal = Paths.get(file.getOriginalFilename()).getFileName().toString();
-        String nomeArquivo = System.currentTimeMillis() + "_" + nomeOriginal;
-        Path destino = Paths.get(uploadDir).resolve(nomeArquivo);
-        Files.createDirectories(destino.getParent());
-        file.transferTo(destino);
-        return nomeArquivo;
     }
 }

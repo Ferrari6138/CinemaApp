@@ -1,0 +1,245 @@
+import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, carregarFonte} from './base.js';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+// Medidas em metros. A primeira fila fica a 6 m da tela e cada fila sobe 34 cm.
+const TELA = {l: 8.6, a: 3.65, y: 3.35}, FILA = 1.2, PRIMEIRA = 6, DEGRAU = .34, POLTRONA = .62, CORREDOR = 1.1, OLHOS = 1.2;
+
+export function posicao(assento) {
+  const fila = assento.charCodeAt(0) - 65, col = +assento.slice(1);
+  return {x: (col - 5.5) * POLTRONA + Math.sign(col - 5.5) * CORREDOR / 2, y: fila * DEGRAU, z: PRIMEIRA + fila * FILA};
+}
+
+/** Distância até a tela e quanto do campo de visão ela ocupa, na horizontal. */
+export function medidas(assento) {
+  const {x, z} = posicao(assento);
+  const angulo = (Math.atan((TELA.l / 2 - x) / z) + Math.atan((TELA.l / 2 + x) / z)) * 180 / Math.PI;
+  return {distancia: Math.hypot(x, z), angulo, lado: Math.atan(Math.abs(x) / z) * 180 / Math.PI};
+}
+
+/** Nota de 0 a 1: melhor no centro e a cerca de 40° de tela, sem ficar colado nela. */
+export function nota(assento) {
+  const m = medidas(assento);
+  return Math.max(0, 1 - Math.abs(m.angulo - 40) / 45 - m.lado / 60);
+}
+
+/** As n poltronas vizinhas livres com a melhor vista, sem separar o grupo pelo corredor. */
+export function melhores(todos, ocupados, n) {
+  let melhor = null, pontos = -1;
+  for (const a of todos) {
+    const fila = a[0], c = +a.slice(1), grupo = Array.from({length: n}, (_, i) => fila + (c + i));
+    if (grupo.some(g => !todos.includes(g) || ocupados.has(g))) continue;
+    let p = grupo.reduce((s, g) => s + nota(g), 0) / n;
+    if (n <= 5 && c <= 5 && c + n - 1 > 5) p -= .25;
+    if (p > pontos) { pontos = p; melhor = grupo; }
+  }
+  return melhor;
+}
+
+function geometriaPoltrona() {
+  const caixa = (l, a, p, x, y, z, giro = 0) => new RoundedBoxGeometry(l, a, p, 2, .05).rotateX(giro).translate(x, y, z);
+  return mergeGeometries([
+    caixa(.5, .16, .5, 0, .46, 0),
+    caixa(.52, .74, .14, 0, .8, .29, .16),
+    caixa(.07, .1, .5, -.29, .64, .02), caixa(.07, .1, .5, .29, .64, .02),
+    caixa(.12, .4, .3, 0, .2, .05)
+  ]);
+}
+
+function cortina(l, a, cor) {
+  const g = new THREE.PlaneGeometry(l, a, 60, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 16) * .12);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: cor}));
+}
+
+async function imagemDaTela(filme) {
+  const [c, g] = tela(1024, 435);
+  const arte = await cartaz(filme);
+  g.filter = 'blur(22px) saturate(1.3)'; g.drawImage(arte, -40, -500, 1104, 1500); g.filter = 'none';
+  g.fillStyle = 'rgba(20,8,30,.35)'; g.fillRect(0, 0, 1024, 435);
+  g.drawImage(arte, 90, 42, 234, 351);
+  const palavras = filme.titulo.toUpperCase().split(' '), linhas = [''];
+  for (const p of palavras) {
+    if ((linhas.at(-1) + ' ' + p).trim().length > 13 && linhas.at(-1)) linhas.push(p); else linhas.push((linhas.pop() + ' ' + p).trim());
+  }
+  const n = Math.min(3, linhas.length);
+  linhas.slice(0, 3).forEach((t, i) => escrever(g, t, 370, 240 + (i - (n - 1) / 2) * 104, 590, 112, '#fff', 'left'));
+  const {data} = g.getImageData(0, 0, 1024, 435), soma = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 4 * 97) for (let k = 0; k < 3; k++) soma[k] += data[i + k];
+  const maior = Math.max(...soma) || 1;
+  return [c, new THREE.Color(...soma.map(v => (v / maior) ** 2))];
+}
+
+/**
+ * Sala de cinema em escala.
+ * op: {filme, assentos: [ids], ocupados: Set, escolhidos: Set, aoTocar(id), aoMudarVista(id|null)}
+ */
+export async function sala(alvo, op) {
+  await carregarFonte();
+  const [img, luzTela] = await imagemDaTela(op.filme);
+  const p = palco(alvo, 45), {cena, camera} = p, parado = semMovimento();
+  cena.background = new THREE.Color(COR.verdeFundo);
+
+  const lambert = (cor, extra) => new THREE.MeshLambertMaterial({color: cor, ...extra});
+  const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); cena.add(o); return o; };
+  const fundoZ = PRIMEIRA + 9 * FILA + 2.2, meia = 5.6;
+
+  // tela e parede da frente
+  const mapa = textura(img);
+  add(new THREE.PlaneGeometry(meia * 2, 8), lambert('#0b2621'), 0, 4, -.3);
+  add(new THREE.BoxGeometry(TELA.l + .3, TELA.a + .3, .1), lambert('#0a0a0a'), 0, TELA.y, -.08);
+  add(new THREE.PlaneGeometry(TELA.l, TELA.a), new THREE.MeshBasicMaterial({map: mapa}), 0, TELA.y, 0);
+  for (const s of [-1, 1]) { const c = cortina(1.2, 6.6, COR.vermelho); c.position.set(s * 4.95, 3.3, .3); cena.add(c); }
+  const sanefa = cortina(meia * 2, 1.1, '#a82313'); sanefa.position.set(0, 6.3, .42); cena.add(sanefa);
+  add(new THREE.BoxGeometry(9.4, .7, 1.5), lambert('#5b2b1f'), 0, .35, .7);
+
+  // piso em degraus, com fita de luz em cada um
+  const piso = lambert('#12463d'), carpete = lambert(COR.vermelho), fita = new THREE.MeshBasicMaterial({color: COR.amarelo});
+  add(new THREE.BoxGeometry(meia * 2, .2, PRIMEIRA), piso, 0, -.1, PRIMEIRA / 2 - .6);
+  for (let f = 0; f < 10; f++) {
+    const y = f * DEGRAU, z = PRIMEIRA + f * FILA;
+    add(new THREE.BoxGeometry(meia * 2, .4, FILA), piso, 0, y - .2, z);
+    add(new THREE.BoxGeometry(CORREDOR - .1, .02, FILA), carpete, 0, y + .01, z);
+    add(new THREE.BoxGeometry(CORREDOR - .1, .03, .03), fita, 0, y + .02, z - FILA / 2);
+  }
+  add(new THREE.BoxGeometry(meia * 2, .4, 1.8), piso, 0, 9 * DEGRAU - .2, fundoZ - .8);
+
+  // paredes voltadas para dentro: vistas de cima elas somem, como numa casa de bonecas
+  for (const s of [-1, 1]) {
+    const parede = add(new THREE.PlaneGeometry(fundoZ + .3, 8), lambert(COR.verde), s * meia, 4, fundoZ / 2 - .15);
+    parede.rotation.y = -s * Math.PI / 2;
+    for (let i = 0; i < 6; i++) {
+      const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU);
+      add(new THREE.BoxGeometry(.12, 6.5, .5), lambert('#137463'), s * (meia - .06), 3.6, z);
+      const luz = add(new THREE.CylinderGeometry(.2, .09, .5, 12, 1, true), new THREE.MeshBasicMaterial({color: '#ffdf8f', side: THREE.DoubleSide}), s * (meia - .28), y * .7 + 2.9, z);
+      luz.name = 'arandela';
+    }
+  }
+  const teto = add(new THREE.PlaneGeometry(meia * 2, fundoZ + .3), lambert('#0a3b34'), 0, 8, fundoZ / 2 - .15); teto.rotation.x = Math.PI / 2;
+  const pontos = new THREE.InstancedMesh(new THREE.CircleGeometry(.05, 10), new THREE.MeshBasicMaterial({color: '#ffe9b0'}), 90), m4 = new THREE.Matrix4();
+  for (let i = 0; i < 90; i++) {
+    m4.makeRotationX(Math.PI / 2).setPosition((i % 9 - 4) * 1.15, 7.97, 1.5 + (i / 9 | 0) * 1.7);
+    pontos.setMatrixAt(i, m4);
+  }
+  cena.add(pontos);
+
+  // poltronas e público
+  const ids = op.assentos, poltronas = new THREE.InstancedMesh(geometriaPoltrona(), new THREE.MeshLambertMaterial(), ids.length);
+  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 12, 10), new THREE.MeshLambertMaterial(), ids.length);
+  const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 3, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial(), ids.length);
+  const cor = new THREE.Color(), oculto = new THREE.Matrix4().makeScale(0, 0, 0), altura = ids.map(() => 0);
+  const roupas = ['#e06a4f', '#3f8fa8', '#e8b84a', '#8d5a8f', '#dfe3d8'], cabelos = ['#2a1a16', '#4a2c1c', '#1a1a1e', '#7a5232', '#b98a52'];
+  let vista = null, pausado = false;
+  function pintar() {
+    ids.forEach((id, i) => {
+      const q = posicao(id), oc = op.ocupados.has(id), sel = op.escolhidos.has(id);
+      m4.makeTranslation(q.x, q.y + altura[i], q.z); poltronas.setMatrixAt(i, m4);
+      poltronas.setColorAt(i, cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : '#f28fa5'));
+      const gente = oc && id !== vista;
+      cabecas.setMatrixAt(i, gente ? m4.makeTranslation(q.x + ((i * 7) % 5 - 2) * .012, q.y + 1.26, q.z + .06) : oculto);
+      ombros.setMatrixAt(i, gente ? m4.makeTranslation(q.x, q.y + .96, q.z + .08) : oculto);
+      cabecas.setColorAt(i, cor.set(cabelos[(i * 3) % 5])); ombros.setColorAt(i, cor.set(roupas[(i * 7) % 5]));
+    });
+    for (const o of [poltronas, cabecas, ombros]) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }
+    poltronas.computeBoundingSphere(); p.sujo = true;
+  }
+  cena.add(poltronas, cabecas, ombros); pintar();
+
+  // luz da sala, luz que volta da tela e feixe do projetor
+  const ambiente = new THREE.HemisphereLight('#ffe7d6', '#0c4a40', 2.4); cena.add(ambiente);
+  const sol = new THREE.DirectionalLight('#fff1dc', 1.5); sol.position.set(4, 12, 14); cena.add(sol);
+  const reflexo = new THREE.PointLight(luzTela, 60, 24, 1.6); reflexo.position.set(0, TELA.y, 2); cena.add(reflexo);
+  const lente = new THREE.Vector3(0, 6.6, fundoZ - .4), cantos = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * TELA.l / 2, TELA.y + y * TELA.a / 2, .02));
+  const feixeG = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap(i => [lente, cantos[i], cantos[(i + 1) % 4]]));
+  const feixe = new THREE.Mesh(feixeG, new THREE.MeshBasicMaterial({color: luzTela, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false})); cena.add(feixe);
+
+  // câmera: visão geral que gira ao arrastar, ou sentada em uma poltrona
+  let giro = 0, inclina = .7, olharX = 0, olharY = 0, voo = null, escuro = 0, recuo = 1;
+  const pos = new THREE.Vector3(), mira = new THREE.Vector3(), centro = new THREE.Vector3(0, 1.6, 9.2);
+  function destino(aspecto) {
+    if (vista) {
+      const q = posicao(vista);
+      pos.set(q.x, q.y + OLHOS, q.z + .02); mira.set(0, TELA.y, 0).sub(pos);
+      mira.applyAxisAngle(new THREE.Vector3(0, 1, 0), olharX); mira.y += olharY * mira.length(); mira.add(pos);
+      // o campo de visão é o de quem está sentado; em telas estreitas, abre até caber a tela do cinema
+      const v = 2 * Math.atan(Math.tan(37 * Math.PI / 180) / aspecto) * 180 / Math.PI;
+      return Math.min(86, Math.max(50, v));
+    }
+    const d = 14.6 * recuo;
+    pos.set(Math.sin(giro) * Math.cos(inclina) * d, Math.sin(inclina) * d, Math.cos(giro) * Math.cos(inclina) * d).add(centro); mira.copy(centro);
+    return 45;
+  }
+  p.aoRedimensionar = asp => { recuo = Math.max(1, 1.12 / asp); camera.fov = destino(asp); camera.position.copy(pos); camera.lookAt(mira); };
+  const miraAtual = new THREE.Vector3();
+  function voar() {
+    olharX = olharY = 0;
+    voo = {k: 0, de: camera.position.clone(), alvo: miraAtual.clone(), fov: camera.fov};
+    if (parado) voo.k = 1;
+    p.sujo = true;
+  }
+  miraAtual.copy(centro);
+
+  p.aoQuadro = (t, dt) => {
+    let mexeu = false;
+    ids.forEach((id, i) => {
+      const quer = op.escolhidos.has(id) ? .12 : 0;
+      if (Math.abs(altura[i] - quer) > .002) { altura[i] += (quer - altura[i]) * (parado ? 1 : Math.min(1, dt * 12)); mexeu = true; }
+    });
+    if (mexeu) pintar();
+    const quer = vista ? 1 : 0;
+    if (Math.abs(escuro - quer) > .004) {
+      escuro += (quer - escuro) * (parado ? 1 : Math.min(1, dt * 2.6)); mexeu = true;
+      ambiente.intensity = 2.4 - escuro * 1.75; sol.intensity = 1.5 * (1 - escuro); feixe.material.opacity = .05 - escuro * .025;
+    }
+    const fov = destino(camera.aspect);
+    if (voo) {
+      voo.k = Math.min(1, voo.k + dt / 1.5);
+      const k = suave(voo.k);
+      camera.position.lerpVectors(voo.de, pos, k); camera.position.y += Math.sin(k * Math.PI) * 1.1;
+      miraAtual.lerpVectors(voo.alvo, mira, k); camera.fov = voo.fov + (fov - voo.fov) * k;
+      if (voo.k === 1) voo = null;
+      mexeu = true;
+    } else { camera.position.copy(pos); miraAtual.copy(mira); camera.fov = fov; }
+    camera.lookAt(miraAtual); camera.updateProjectionMatrix();
+    if (!parado && !pausado) { reflexo.intensity = (vista ? 75 : 45) + Math.sin(t * 2.3) * 7 + Math.sin(t * 5.1) * 4; mexeu = true; }
+    return mexeu;
+  };
+
+  // arrastar gira; toque curto escolhe a poltrona
+  const el = p.r.domElement, raio = new THREE.Raycaster(), rato = new THREE.Vector2();
+  let toque = null;
+  const alvoEm = e => {
+    const c = el.getBoundingClientRect();
+    rato.set((e.clientX - c.left) / c.width * 2 - 1, 1 - (e.clientY - c.top) / c.height * 2);
+    raio.setFromCamera(rato, camera);
+    const achou = raio.intersectObject(poltronas)[0];
+    return achou && ids[achou.instanceId];
+  };
+  el.addEventListener('pointerdown', e => { toque = {x: e.clientX, y: e.clientY, andou: 0}; });
+  el.addEventListener('pointermove', e => {
+    if (!toque) { if (e.pointerType === 'mouse') { const id = !vista && alvoEm(e); el.style.cursor = id && !op.ocupados.has(id) ? 'pointer' : 'grab'; } return; }
+    const dx = e.clientX - toque.x, dy = e.clientY - toque.y;
+    toque.x = e.clientX; toque.y = e.clientY; toque.andou += Math.abs(dx) + Math.abs(dy);
+    if (toque.andou < 6) return;
+    el.setPointerCapture?.(e.pointerId);
+    if (vista) { olharX = Math.max(-1.1, Math.min(1.1, olharX + dx * .004)); olharY = Math.max(-.5, Math.min(.5, olharY + dy * .003)); }
+    else { giro = Math.max(-1.1, Math.min(1.1, giro - dx * .006)); inclina = Math.max(.3, Math.min(1.25, inclina + dy * .005)); }
+    p.sujo = true;
+  });
+  const soltar = e => {
+    if (toque && toque.andou < 6 && !vista && e.type === 'pointerup') { const id = alvoEm(e); if (id && !op.ocupados.has(id)) op.aoTocar?.(id); }
+    toque = null;
+  };
+  el.addEventListener('pointerup', soltar); el.addEventListener('pointercancel', soltar);
+
+  p.iniciar();
+  return {
+    atualizar: pintar,
+    vista: () => vista,
+    pausar(v) { pausado = v; },
+    sentar(id) { if (id === vista) return; vista = id; pintar(); voar(); op.aoMudarVista?.(id); },
+    geral() { if (!vista) return; vista = null; pintar(); voar(); op.aoMudarVista?.(null); },
+    destruir: p.destruir
+  };
+}

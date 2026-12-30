@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="avisos">
+    <div th:if="${success}" class="aviso bom" role="status" th:text="${success}"></div>
+    <div th:if="${message}" class="aviso bom" role="status" th:text="${message}"></div>
+    <div th:if="${error}" class="aviso ruim" role="alert" th:text="${error}"></div>
+</th:block>
+
+<div th:fragment="cartaz(filme)" class="cartaz" th:classappend="${filme.capaUrl == null} ? 'sem'">
+    <img th:if="${filme.capaUrl != null}" th:src="${filme.capaUrl}" th:alt="${filme.titulo}" loading="lazy">
+    <th:block th:if="${filme.capaUrl == null}" th:text="${filme.titulo}"></th:block>
+</div>
+
+<th:block th:fragment="classificacao(c)">
+    <span th:if="${c != null}" th:class="${'ci ci-' + c}" th:text="${c}" th:title="${'Classificação indicativa: ' + (c == 'L' ? 'livre' : c + ' anos')}">14</span>
+    <span th:if="${c == null}">Classificação não informada</span>
+</th:block>
+
+<a th:fragment="canhoto(s)" class="canhoto" th:href="@{/reservas/sessao/{id}(id=${s.id})}"><b th:text="${s.hora}">14:00</b><span><th:block th:text="${s.diaCurto}">qui 31/12</th:block><br><th:block th:text="${s.sala}">Sala 1</th:block></span></a>
+
+<dl th:fragment="fatos(r)" class="fatos">
+    <div><dt>Dia</dt><dd th:text="${r.sessao.diaCurto}"></dd></div>
+    <div><dt>Horário</dt><dd th:text="${r.sessao.hora}"></dd></div>
+    <div><dt>Sala</dt><dd th:text="${r.sessao.sala}"></dd></div>
+    <div><dt>Poltronas</dt><dd th:text="${r.poltronas}"></dd></div>
+</dl>
+</body>
+</html>

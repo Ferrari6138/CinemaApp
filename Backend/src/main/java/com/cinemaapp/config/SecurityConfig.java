@@ -1,6 +1,11 @@
 package com.cinemaapp.config;
 
 import com.cinemaapp.security.CustomUserDetailsService;
+import com.cinemaapp.security.LimiteDeLogin;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -11,13 +16,20 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-public class
-SecurityConfig {
+public class SecurityConfig {
 
     private final CustomUserDetailsService userDetailsService;
 
@@ -26,11 +38,31 @@ SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, LimiteDeLogin limite) throws Exception {
+        // volta para a página que pediu o login; sem uma, vai para a programação
+        SavedRequestAwareAuthenticationSuccessHandler aoEntrar = new SavedRequestAwareAuthenticationSuccessHandler();
+        aoEntrar.setDefaultTargetUrl("/filmes");
+
+        AntPathRequestMatcher envioDoLogin = new AntPathRequestMatcher("/auth/login", "POST");
+        OncePerRequestFilter barrarExcesso = new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                            FilterChain chain) throws ServletException, IOException {
+                if (envioDoLogin.matches(request)
+                        && limite.bloqueado(request.getParameter("username"), request.getRemoteAddr())) {
+                    response.sendRedirect(request.getContextPath() + "/auth/login?espera=true");
+                    return;
+                }
+                chain.doFilter(request, response);
+            }
+        };
+
         http
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/uploads/**", "/css/**", "/js/**", "/images/**").permitAll()
+                .requestMatchers("/uploads/**", "/css/**", "/js/**", "/fontes/**", "/licencas/**", "/favicon.svg", "/favicon.ico").permitAll()
                 .requestMatchers("/auth/**", "/error").permitAll()
+                // qualquer pessoa vê a programação e a sala; só é preciso entrar para comprar
+                .requestMatchers(HttpMethod.GET, "/", "/filmes", "/filmes/{id:\\d+}", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/sessoes/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
@@ -38,8 +70,14 @@ SecurityConfig {
             .formLogin(form -> form
                 .loginPage("/auth/login")
                 .loginProcessingUrl("/auth/login")
-                .defaultSuccessUrl("/filmes", true)
-                .failureUrl("/auth/login?error=true")
+                .successHandler((request, response, login) -> {
+                    limite.registrarAcerto(request.getParameter("username"), request.getRemoteAddr());
+                    aoEntrar.onAuthenticationSuccess(request, response, login);
+                })
+                .failureHandler((request, response, erro) -> {
+                    limite.registrarErro(request.getParameter("username"), request.getRemoteAddr());
+                    response.sendRedirect(request.getContextPath() + "/auth/login?error=true");
+                })
                 .permitAll()
             )
             .logout(logout -> logout
@@ -49,8 +87,14 @@ SecurityConfig {
                 .deleteCookies("CINEMA_SESSION")
                 .permitAll()
             )
-            .csrf(csrf -> csrf
-                .ignoringRequestMatchers("/auth/login", "/auth/logout")
+            .addFilterBefore(barrarExcesso, UsernamePasswordAuthenticationFilter.class)
+            .headers(headers -> headers
+                // só roda código e estilo servidos pelo próprio site
+                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; "
+                        + "img-src 'self' data: https://image.tmdb.org; object-src 'none'; base-uri 'self'; "
+                        + "form-action 'self'; frame-ancestors 'none'"))
+                .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN))
+                .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=(), payment=()"))
             );
 
         return http.build();

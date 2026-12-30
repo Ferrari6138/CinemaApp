@@ -37,6 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class ContaTests {
 
+    private static final String RESPOSTA_NEUTRA = "Se houver uma conta com este email, o link chega em alguns minutos.";
+
     @Autowired private MockMvc mvc;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private PasswordResetTokenRepository tokenRepository;
@@ -99,25 +101,28 @@ class ContaTests {
     }
 
     @Test
-    void falhaNoEnvioDoEmailMostraMensagemEmVezDeErro500() throws Exception {
+    void recuperacaoRespondeIgualComContaSemContaOuComEmailForaDoAr() throws Exception {
         Usuario usuario = novoUsuario();
         doThrow(new MailSendException("fora do ar")).when(mailSender).send(any(SimpleMailMessage.class));
 
         pedirRecuperacao(usuario)
                 .andExpect(redirectedUrl("/auth/forgot-password"))
-                .andExpect(flash().attributeExists("error"));
+                .andExpect(flash().attribute("message", RESPOSTA_NEUTRA));
         assertThat(tokensDe(usuario)).isEmpty();
+
+        mvc.perform(post("/auth/forgot-password").with(csrf()).param("email", emailNovo()))
+                .andExpect(flash().attribute("message", RESPOSTA_NEUTRA));
     }
 
     @Test
     void bloquearDerrubaOLoginAbertoEImpedeNovoLogin() throws Exception {
         Usuario usuario = novoUsuario();
         Cookie login = entrar(usuario).andExpect(redirectedUrl("/filmes")).andReturn().getResponse().getCookie("CINEMA_SESSION");
-        mvc.perform(get("/filmes").cookie(login)).andExpect(status().isOk());
+        mvc.perform(get("/usuarios/perfil").cookie(login)).andExpect(status().isOk());
 
         usuarioAdminService.definirBloqueio(usuario.getId(), true, "admin@cinema.com");
 
-        mvc.perform(get("/filmes").cookie(login)).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/usuarios/perfil").cookie(login)).andExpect(status().is3xxRedirection());
         entrar(usuario).andExpect(redirectedUrl("/auth/login?error=true"));
 
         usuarioAdminService.definirBloqueio(usuario.getId(), false, "admin@cinema.com");
@@ -137,7 +142,7 @@ class ContaTests {
     }
 
     private ResultActions entrar(Usuario usuario) throws Exception {
-        return mvc.perform(post("/auth/login").param("username", usuario.getEmail()).param("password", "Antiga123"));
+        return mvc.perform(post("/auth/login").with(csrf()).param("username", usuario.getEmail()).param("password", "Antiga123"));
     }
 
     private ResultActions pedirRecuperacao(Usuario usuario) throws Exception {

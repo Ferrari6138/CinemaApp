@@ -3,6 +3,9 @@ package com.cinemaapp.models;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 
 @Entity
 @Table(name = "reservas")
@@ -74,6 +77,14 @@ public class Reserva {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 
+    /** "F6, F7", na ordem do mapa */
+    public String getPoltronas() {
+        if (assentos == null || assentos.isBlank()) return "";
+        return Arrays.stream(assentos.split(","))
+                .sorted(Comparator.comparing((String a) -> a.charAt(0)).thenComparing(a -> Integer.valueOf(a.substring(1))))
+                .collect(Collectors.joining(", "));
+    }
+
     public LocalDateTime getExpiraEm() { return expiraEm; }
     public void setExpiraEm(LocalDateTime expiraEm) { this.expiraEm = expiraEm; }
 
@@ -109,10 +120,10 @@ public class Reserva {
 
     public String getClasseSituacao() {
         return switch (getSituacao()) {
-            case "Confirmada" -> "badge-confirmada";
-            case "Aguardando pagamento" -> "badge-pendente";
-            case "Cancelada" -> "badge-cancelada";
-            default -> "badge-finalizada";
+            case "Confirmada" -> "selo ok";
+            case "Aguardando pagamento" -> "selo espera";
+            case "Cancelada" -> "selo nao";
+            default -> "selo fim";
         };
     }
 

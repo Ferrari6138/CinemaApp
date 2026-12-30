@@ -81,6 +81,12 @@ public class Filme {
     public String getImagem() { return imagem; }
     public void setImagem(String imagem) { this.imagem = imagem; }
 
+    /** Endereço da capa: do TMDB ou enviada pelo administrador. Null quando o filme não tem capa. */
+    public String getCapaUrl() {
+        if (imagem == null || imagem.isBlank()) return null;
+        return imagem.startsWith("http") ? imagem : "/uploads/" + imagem;
+    }
+
     public Long getTmdbId() { return tmdbId; }
     public void setTmdbId(Long tmdbId) { this.tmdbId = tmdbId; }
 

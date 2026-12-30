@@ -1,0 +1,141 @@
+/* Comportamento das telas. Tudo funciona sem 3D: as cenas só acrescentam. */
+const Cinema = (() => {
+  const brl = n => n.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+  const com3d = () => window.Cine3D && Cine3D.temWebGL();
+  const vazio = {atualizar() {}, sentar() {}, geral() {}, pausar() {}, vista: () => null};
+
+  function pausa(botao, cena) {
+    if (!botao) return;
+    if (Cine3D.semMovimento()) return;
+    botao.hidden = false;
+    let parado = false;
+    botao.addEventListener('click', () => {
+      parado = !parado; cena().pausar(parado);
+      botao.textContent = parado ? 'Continuar movimento' : 'Pausar movimento';
+    });
+  }
+
+  async function fachada(raiz) {
+    if (!com3d()) return;
+    const filmes = JSON.parse(raiz.dataset.filmes || '[]');
+    let cena = vazio;
+    try {
+      cena = await Cine3D.fachada(raiz.querySelector('.cena'), {filmes, aoAbrir: id => { location.href = filmes.find(f => f.id === id).href; }});
+      raiz.classList.add('com-3d');
+    } catch (e) { console.warn('Fachada 3D indisponível', e); return; }
+    raiz.querySelector('[data-entrar]')?.addEventListener('click', e => {
+      e.preventDefault();
+      cena.entrar(() => document.getElementById('programacao').scrollIntoView({behavior: Cine3D.semMovimento() ? 'auto' : 'smooth'}));
+    });
+    pausa(raiz.querySelector('[data-pausar]'), () => cena);
+  }
+
+  async function sala(raiz) {
+    const um = s => raiz.querySelector(s), botoes = [...raiz.querySelectorAll('.lugar')], campo = um('[name=assentos]');
+    const ids = botoes.map(b => b.dataset.seat), ocupados = new Set(botoes.filter(b => b.disabled).map(b => b.dataset.seat));
+    const escolhidos = new Set(campo.value.split(',').filter(a => ids.includes(a) && !ocupados.has(a)));
+    const preco = Number(raiz.dataset.preco), leitura = um('[data-leitura]'), verSala = um('[data-geral]');
+    let cena = vazio;
+    const ordenar = () => [...escolhidos].sort((a, b) => a[0].localeCompare(b[0]) || a.slice(1) - b.slice(1));
+
+    function mostrar() {
+      for (const b of botoes) b.setAttribute('aria-pressed', escolhidos.has(b.dataset.seat));
+      const lista = ordenar();
+      campo.value = lista.join(',');
+      um('[data-escolha]').textContent = lista.length ? lista.join(', ') : 'Nenhuma poltrona escolhida';
+      um('[data-total]').textContent = brl(lista.length * preco);
+      um('[data-continuar]').disabled = !lista.length;
+      cena.atualizar();
+    }
+    function ler(id) {
+      if (!leitura || !window.Cine3D) return;
+      verSala.hidden = !cena.vista();
+      if (!id) { leitura.innerHTML = '<b>Sala inteira</b>Toque em uma poltrona para ver o filme dali'; return; }
+      const m = Cine3D.medidas(id);
+      const como = m.lado > 13 ? 'vista de lado' : m.angulo > 58 ? 'bem perto da tela' : m.angulo > 34 ? 'tela grande e de frente' : 'vista da sala toda';
+      leitura.innerHTML = `<b>Poltrona ${id}</b>${m.distancia.toFixed(0)} m da tela, ${como}`;
+    }
+    function tocar(id) {
+      if (ocupados.has(id)) return;
+      if (escolhidos.delete(id)) { const outra = ordenar().at(-1); if (cena.vista() === id) outra ? cena.sentar(outra) : cena.geral(); ler(cena.vista()); }
+      else { escolhidos.add(id); cena.sentar(id); ler(id); }
+      mostrar();
+    }
+    for (const b of botoes) b.addEventListener('click', () => tocar(b.dataset.seat));
+    um('[data-melhores]')?.addEventListener('click', () => {
+      const n = Number(um('[data-quantos]').value), grupo = Cine3D.melhores(ids, ocupados, n), aviso = um('[data-sem-grupo]');
+      aviso.hidden = !!grupo;
+      if (!grupo) { aviso.textContent = `Não há ${n} poltronas livres lado a lado nesta sala.`; return; }
+      escolhidos.clear(); grupo.forEach(g => escolhidos.add(g));
+      const meio = grupo[n >> 1]; cena.sentar(meio); mostrar(); ler(meio);
+    });
+    verSala.addEventListener('click', () => { cena.geral(); ler(null); });
+    mostrar(); ler(null);
+    if (!com3d()) return;
+    try {
+      cena = await Cine3D.sala(um('.cena'), {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, aoTocar: tocar});
+      pausa(um('[data-pausar]'), () => cena); ler(null);
+    } catch (e) { console.warn('Sala 3D indisponível', e); }
+  }
+
+  function inclinar(el) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const alvo = el.firstElementChild;
+    el.addEventListener('pointermove', e => {
+      const c = el.getBoundingClientRect();
+      alvo.style.setProperty('--ry', ((e.clientX - c.left) / c.width - .5) * 18 + 'deg');
+      alvo.style.setProperty('--rx', (.5 - (e.clientY - c.top) / c.height) * 12 + 'deg');
+    });
+    el.addEventListener('pointerleave', () => { alvo.style.removeProperty('--ry'); alvo.style.removeProperty('--rx'); });
+  }
+
+  function relogio(el) {
+    const fim = Date.now() + Number(el.dataset.segundos) * 1000;
+    const passo = () => {
+      if (!el.isConnected) return clearInterval(id);
+      const s = Math.max(0, Math.ceil((fim - Date.now()) / 1000));
+      el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      if (s) return;
+      clearInterval(id);
+      // quem decide é o servidor: ao recarregar, uma reserva vencida volta para o mapa
+      setTimeout(() => el.dispatchEvent(new CustomEvent('venceu', {bubbles: true})), 1000);
+    };
+    const id = setInterval(passo, 1000); passo();
+  }
+
+  function copiar(botao) {
+    const campo = document.getElementById(botao.dataset.copiar);
+    botao.addEventListener('click', async () => {
+      campo.select();
+      try { await navigator.clipboard.writeText(campo.value); botao.textContent = 'Copiado'; }
+      catch { botao.textContent = 'Selecionado'; } // sem HTTPS o navegador não deixa copiar por script
+    });
+  }
+
+  // ações que não têm volta pedem um segundo toque
+  function confirmar(form) {
+    const botao = form.querySelector('[type=submit]'), texto = botao.textContent;
+    let pronto = false;
+    form.addEventListener('submit', e => {
+      if (pronto) return;
+      e.preventDefault(); e.stopImmediatePropagation(); pronto = true;
+      botao.textContent = form.dataset.confirma; botao.classList.add('confirmar');
+      setTimeout(() => { pronto = false; botao.textContent = texto; botao.classList.remove('confirmar'); }, 5000);
+    });
+  }
+
+  function iniciar(raiz = document) {
+    const cada = (s, f) => raiz.querySelectorAll(s).forEach(f);
+    cada('[data-fachada]', fachada); cada('[data-sala]', sala); cada('[data-inclina]', inclinar);
+    cada('[data-segundos]', relogio); cada('[data-copiar]', copiar); cada('form[data-confirma]', confirmar);
+    cada('[data-imprimir]', b => b.addEventListener('click', () => print()));
+    cada('select[data-envia]', s => s.addEventListener('change', () => s.form.requestSubmit()));
+    // tabelas viram cartões no celular, com o nome da coluna em cada célula
+    cada('table.cartoes', t => { const cab = [...t.querySelectorAll('th')].map(h => h.textContent); t.querySelectorAll('tbody tr').forEach(l => [...l.children].forEach((c, i) => { c.dataset.l = cab[i]; })); });
+    // cartaz que não carrega dá lugar ao nome do filme
+    cada('.cartaz img', i => { const troca = () => { const p = i.parentElement; p.classList.add('sem'); p.textContent = i.alt; }; if (i.complete && !i.naturalWidth) troca(); else i.addEventListener('error', troca); });
+  }
+  document.addEventListener('click', e => document.querySelectorAll('details.menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(d => { d.open = false; d.querySelector('summary').focus(); }); });
+  return {iniciar};
+})();

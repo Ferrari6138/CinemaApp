@@ -10,6 +10,9 @@ import com.cinemaapp.service.ReservaService;
 import com.cinemaapp.service.SessaoService;
 import com.cinemaapp.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -18,8 +21,12 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Set;
 
 @Controller
 @RequestMapping("/reservas")
@@ -49,20 +56,56 @@ public class ReservaController {
 
     @GetMapping("/sessao/{sessaoId}")
     public String mostrarAssentos(@PathVariable Long sessaoId,
+                                  @RequestParam(required = false) String assentos,
                                   @AuthenticationPrincipal UserDetails userDetails,
                                   Model model,
                                   RedirectAttributes ra) {
-        Sessao sessao = sessaoService.findById(sessaoId).orElseThrow();
+        Sessao sessao = sessaoService.findById(sessaoId).orElse(null);
+        if (sessao == null) return "redirect:/filmes";
         if (!sessao.isAbertaParaReserva()) {
             ra.addFlashAttribute("error", "Esta sessão não está mais disponível para reservas.");
             return "redirect:/filmes/" + sessao.getFilme().getId();
         }
-        model.addAttribute("user", getUser(userDetails.getUsername()));
+        String email = userDetails == null ? null : userDetails.getUsername();
+        Set<String> ocupados = sessaoService.getAssentosOcupadosPara(sessaoId, email);
+        model.addAttribute("user", email == null ? null : getUser(email));
         model.addAttribute("sessao", sessao);
         model.addAttribute("assentosDaSala", MapaAssentos.daSala(sessao.getCapacidade()));
-        model.addAttribute("assentosOcupados", sessaoService.getAssentosOcupados(sessaoId));
-        model.addAttribute("disponiveis", sessaoService.getAssentosDisponiveis(sessaoId));
+        model.addAttribute("assentosOcupados", ocupados);
+        model.addAttribute("disponiveis", sessao.getCapacidade() - ocupados.size());
+        model.addAttribute("escolhidos", assentos);
         return "reservas/assentos";
+    }
+
+    // Quem escolhe os lugares antes de entrar passa por aqui: esta página exige login e, depois
+    // dele, devolve a pessoa ao mapa com a mesma escolha
+    @GetMapping("/sessao/{sessaoId}/continuar")
+    public String continuar(@PathVariable Long sessaoId, @RequestParam(defaultValue = "") String assentos,
+                            RedirectAttributes ra) {
+        ra.addAttribute("assentos", assentos);
+        return "redirect:/reservas/sessao/" + sessaoId;
+    }
+
+    /** Sessão no formato que as agendas do celular e do computador abrem. */
+    @GetMapping("/{id}/calendario.ics")
+    public ResponseEntity<String> calendario(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        Reserva reserva = buscarPermitida(id, userDetails);
+        if (reserva == null || !reserva.isConfirmada()) return ResponseEntity.notFound().build();
+        Sessao s = reserva.getSessao();
+        DateTimeFormatter formato = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss");
+        String local = (s.getCinema() == null ? "" : s.getCinema().getNome() + ", ") + s.getSala();
+        String evento = String.join("\r\n", "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CinemaApp//PT", "BEGIN:VEVENT",
+                "UID:reserva-" + reserva.getId() + "@cinemaapp",
+                "DTSTAMP:" + LocalDateTime.now(ZoneOffset.UTC).format(formato) + "Z",
+                "DTSTART:" + s.getDataHora().format(formato), "DTEND:" + s.getTermino().format(formato),
+                "SUMMARY:" + textoIcs(s.getFilme().getTitulo()), "LOCATION:" + textoIcs(local),
+                "DESCRIPTION:" + textoIcs("Poltronas " + reserva.getPoltronas()), "END:VEVENT", "END:VCALENDAR", "");
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"sessao.ics\"")
+                .contentType(new MediaType("text", "calendar", StandardCharsets.UTF_8)).body(evento);
+    }
+
+    private static String textoIcs(String texto) {
+        return texto.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replaceAll("\\R", " ");
     }
 
     @PostMapping("/nova")

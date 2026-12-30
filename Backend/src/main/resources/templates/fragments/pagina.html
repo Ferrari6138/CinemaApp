@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="pagina(titulo, corpo, cenas)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${titulo}">CinemaApp</title>
+    <meta name="description" content="Escolha o filme, veja a sala em 3D da sua poltrona e compre o ingresso.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fontes/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" th:href="@{/css/cinema.css}">
+    <script th:if="${cenas}" th:src="@{/js/cine3d.js}" defer></script>
+    <script th:src="@{/js/cinema.js}" defer></script>
+    <script th:src="@{/js/inicio.js}" defer></script>
+</head>
+<body>
+<a class="pular" href="#conteudo">Ir para o conteúdo</a>
+<header class="topo">
+    <div class="miolo">
+        <a class="marca" th:href="@{/filmes}">CinemaApp</a>
+        <nav aria-label="Principal">
+            <a href="/filmes#programacao">Programação</a>
+            <a th:if="${user != null}" th:href="@{/reservas/minhas}">Meus ingressos</a>
+            <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin/dashboard}">Cabine</a>
+            <a sec:authorize="hasRole('ADMIN')" th:href="@{/ingressos}">Conferir ingresso</a>
+        </nav>
+        <div class="direita">
+            <a th:if="${user == null}" class="bt mini" th:href="@{/auth/login}">Entrar</a>
+            <details th:if="${user != null}" class="menu">
+                <summary><img th:if="${user.avatar != null}" th:src="@{/uploads/{a}(a=${user.avatar})}" class="foto" alt="">
+                    <span th:text="${#strings.substringBefore(user.nome + ' ', ' ')}">Conta</span></summary>
+                <div>
+                    <a th:href="@{/usuarios/perfil}">Minha conta</a>
+                    <a th:href="@{/usuarios/configuracoes}">Senha e privacidade</a>
+                    <th:block sec:authorize="hasRole('ADMIN')">
+                        <a th:href="@{/admin/filmes}">Filmes e sessões</a>
+                        <a th:href="@{/admin/cinemas}">Cinemas</a>
+                        <a th:href="@{/admin/usuarios}">Usuários</a>
+                        <a th:href="@{/admin/reservas}">Todas as reservas</a>
+                    </th:block>
+                    <form th:action="@{/auth/logout}" method="post"><button type="submit">Sair</button></form>
+                </div>
+            </details>
+        </div>
+    </div>
+</header>
+<main id="conteudo" th:insert="${corpo}"></main>
+<footer class="rodape">
+    <div class="faixa"><div class="miolo">
+        <div><p>CinemaApp é um projeto de portfólio. Nenhum pagamento é real.</p>
+            <p>Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</p></div>
+        <div><a th:href="@{/privacidade}">Privacidade</a><a href="https://github.com/Ferrari6138/CinemaApp" rel="noopener">Código no GitHub</a></div>
+    </div></div>
+</footer>
+</body>
+</html>

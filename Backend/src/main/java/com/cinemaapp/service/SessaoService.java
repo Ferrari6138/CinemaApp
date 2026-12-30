@@ -7,6 +7,8 @@ import com.cinemaapp.repository.SessaoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.util.stream.Collectors;
+import java.util.Map;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +36,25 @@ public class SessaoService {
 
     public List<Sessao> findFuturasByFilme(Long filmeId) {
         return sessaoRepository.findFuturasByFilmeId(filmeId, LocalDateTime.now());
+    }
+
+    /** Sessões abertas de todos os filmes, em ordem de horário. */
+    public List<Sessao> findFuturas() {
+        return sessaoRepository.findFuturas(LocalDateTime.now());
+    }
+
+    public Map<Long, List<Sessao>> futurasPorFilme() {
+        return findFuturas().stream().collect(Collectors.groupingBy(s -> s.getFilme().getId()));
+    }
+
+    /** Assentos ocupados, sem contar a tentativa não paga da própria pessoa, que será substituída. */
+    public Set<String> getAssentosOcupadosPara(Long sessaoId, String email) {
+        Set<String> ocupados = getAssentosOcupados(sessaoId);
+        if (email != null) {
+            reservaRepository.findPendentes(sessaoId, email)
+                    .forEach(r -> Arrays.asList(r.getAssentos().split(",")).forEach(ocupados::remove));
+        }
+        return ocupados;
     }
 
     public Sessao save(Sessao sessao) {

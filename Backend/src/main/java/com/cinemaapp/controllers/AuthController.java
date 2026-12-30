@@ -21,7 +21,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.Optional;
 
 @Controller
 @RequestMapping("/auth")
@@ -52,18 +51,26 @@ public class AuthController {
             @RequestParam(required = false) Boolean error,
             @RequestParam(required = false) Boolean logout,
             @RequestParam(required = false) Boolean registerSuccess,
+            @RequestParam(required = false) Boolean espera,
+            @RequestParam(required = false) Boolean contaExcluida,
             Model model) {
 
         if (Boolean.TRUE.equals(error)) {
-            model.addAttribute("error", "Credenciais inválidas");
+            model.addAttribute("error", "Email ou senha incorretos, ou conta bloqueada.");
         }
 
         if (Boolean.TRUE.equals(logout)) {
-            model.addAttribute("message", "Logout realizado com sucesso");
+            model.addAttribute("message", "Você saiu da sua conta.");
         }
 
         if (Boolean.TRUE.equals(registerSuccess)) {
-            model.addAttribute("message", "Registro realizado com sucesso! Faça login.");
+            model.addAttribute("message", "Conta criada. Agora é só entrar.");
+        }
+        if (Boolean.TRUE.equals(espera)) {
+            model.addAttribute("error", "Muitas tentativas seguidas. Espere 10 minutos ou recupere a sua senha.");
+        }
+        if (Boolean.TRUE.equals(contaExcluida)) {
+            model.addAttribute("message", "Sua conta foi excluída e seus dados pessoais foram apagados.");
         }
 
         return "auth/login";
@@ -125,7 +132,8 @@ public class AuthController {
             return "redirect:/auth/register";
         } catch (Exception e) {
             // Trata outros erros
-            redirectAttributes.addFlashAttribute("error", "Erro durante o registro: " + e.getMessage());
+            log.error("Falha no cadastro", e);
+            redirectAttributes.addFlashAttribute("error", "Não foi possível criar a conta agora. Tente novamente.");
             redirectAttributes.addFlashAttribute("usuario", usuario);
             return "redirect:/auth/register";
         }
@@ -149,19 +157,16 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public String forgotPassword(@RequestParam("email") String email, RedirectAttributes redirectAttributes) {
-        Optional<Usuario> usuario = usuarioService.findByEmail(email);
-        if (usuario.isPresent()) {
+        usuarioService.findByEmail(email).ifPresent(usuario -> {
             try {
-                passwordResetService.sendResetLink(usuario.get());
-                redirectAttributes.addFlashAttribute("message", "E-mail de recuperação enviado!");
+                passwordResetService.sendResetLink(usuario);
             } catch (MailException e) {
                 log.error("Falha ao enviar o e-mail de recuperação de senha", e);
-                redirectAttributes.addFlashAttribute("error",
-                        "Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.");
             }
-        } else {
-            redirectAttributes.addFlashAttribute("error", "E-mail não encontrado.");
-        }
+        });
+        // A resposta é sempre a mesma: assim a tela não revela quem tem conta no site
+        redirectAttributes.addFlashAttribute("message",
+                "Se houver uma conta com este email, o link chega em alguns minutos.");
         return "redirect:/auth/forgot-password";
     }
 

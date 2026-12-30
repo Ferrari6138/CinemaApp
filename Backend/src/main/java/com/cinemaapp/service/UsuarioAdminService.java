@@ -3,8 +3,7 @@ package com.cinemaapp.service;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.ReservaRepository;
 import com.cinemaapp.repository.UsuarioRepository;
-import org.springframework.session.FindByIndexNameSessionRepository;
-import org.springframework.session.Session;
+import com.cinemaapp.security.LoginsAtivos;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,10 +17,10 @@ public class UsuarioAdminService {
 
     private final UsuarioRepository usuarioRepository;
     private final ReservaRepository reservaRepository;
-    private final FindByIndexNameSessionRepository<? extends Session> logins;
+    private final LoginsAtivos logins;
 
     public UsuarioAdminService(UsuarioRepository usuarioRepository, ReservaRepository reservaRepository,
-                               FindByIndexNameSessionRepository<? extends Session> logins) {
+                               LoginsAtivos logins) {
         this.usuarioRepository = usuarioRepository;
         this.reservaRepository = reservaRepository;
         this.logins = logins;
@@ -67,6 +66,6 @@ public class UsuarioAdminService {
 
     // As permissões ficam guardadas no login; sem isto, a mudança só valeria no próximo
     private void encerrarLogins(Usuario usuario) {
-        logins.findByPrincipalName(usuario.getEmail()).keySet().forEach(logins::deleteById);
+        logins.encerrar(usuario.getEmail());
     }
 }

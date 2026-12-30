@@ -34,6 +34,10 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
     @Query("SELECT s FROM Sessao s WHERE s.ativa = true ORDER BY s.dataHora ASC")
     List<Sessao> findAllAtivas();
 
+    @Query("SELECT s FROM Sessao s JOIN FETCH s.filme LEFT JOIN FETCH s.cinema WHERE s.ativa = true "
+            + "AND s.dataHora > :agora ORDER BY s.dataHora, s.id")
+    List<Sessao> findFuturas(@Param("agora") LocalDateTime agora);
+
     // candidatas a conflito de sala; SessaoService compara os horários
     @Query("SELECT s FROM Sessao s JOIN FETCH s.filme WHERE s.ativa = true AND s.cinema.id = :cinemaId "
             + "AND s.sala = :sala AND s.dataHora > :de AND s.dataHora < :ate ORDER BY s.dataHora")

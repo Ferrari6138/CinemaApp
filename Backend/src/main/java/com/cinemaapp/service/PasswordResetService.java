@@ -5,6 +5,7 @@ import com.cinemaapp.models.PasswordResetToken;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.PasswordResetTokenRepository;
 import com.cinemaapp.repository.UsuarioRepository;
+import com.cinemaapp.security.LoginsAtivos;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -19,6 +20,9 @@ import java.util.UUID;
 
 @Service
 public class PasswordResetService {
+
+    @Autowired
+    private LoginsAtivos logins;
 
     @Autowired
     private PasswordResetTokenRepository tokenRepository;
@@ -68,6 +72,7 @@ public class PasswordResetService {
             usuario.setSenha(passwordEncoder.encode(newPassword));
             usuarioRepository.save(usuario);
             tokenRepository.delete(optionalToken.get());
+            logins.encerrar(usuario.getEmail()); // quem estava dentro com a senha antiga sai
             return true;
         }
         return false;

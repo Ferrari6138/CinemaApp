@@ -1,6 +1,7 @@
 package com.cinemaapp.repository;
 
 import com.cinemaapp.models.Reserva;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -54,6 +55,24 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
     long countAtivasByFilmeId(@Param("filmeId") Long filmeId, @Param("agora") LocalDateTime agora);
 
     List<Reserva> findBySessaoIdAndUsuarioIdAndStatus(Long sessaoId, Long usuarioId, String status);
+
+    @Query("SELECT r FROM Reserva r WHERE r.sessao.id = :sessaoId AND r.usuario.email = :email AND r.status = 'PENDENTE'")
+    List<Reserva> findPendentes(@Param("sessaoId") Long sessaoId, @Param("email") String email);
+
+    // números do painel
+    @Query("SELECT COALESCE(SUM(r.quantidade), 0) FROM Reserva r WHERE r.status = 'CONFIRMADA'")
+    long sumPoltronasVendidas();
+
+    @Query("SELECT r.sessao.id, SUM(r.quantidade) FROM Reserva r WHERE r.sessao.dataHora > :agora AND " + OCUPA_ASSENTO
+            + " GROUP BY r.sessao.id")
+    List<Object[]> somarOcupacaoPorSessao(@Param("agora") LocalDateTime agora);
+
+    @Query("SELECT f.titulo, SUM(r.valorTotal) FROM Reserva r JOIN r.sessao s JOIN s.filme f WHERE r.status = 'CONFIRMADA' "
+            + "GROUP BY f.id, f.titulo ORDER BY SUM(r.valorTotal) DESC")
+    List<Object[]> somarReceitaPorFilme(Pageable pagina);
+
+    @Query("SELECT r.dataReserva FROM Reserva r WHERE r.status = 'CONFIRMADA' AND r.dataReserva >= :desde")
+    List<LocalDateTime> findDatasDesde(@Param("desde") LocalDateTime desde);
 
     @Modifying
     @Query("UPDATE Reserva r SET r.status = 'EXPIRADA' WHERE r.status = 'PENDENTE' AND r.expiraEm <= :agora")

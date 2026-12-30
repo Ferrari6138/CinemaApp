@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/pagina :: pagina(~{::head/title}, ~{::main/content()}, false)}">
+<head>
+    <title>Algo saiu do roteiro | CinemaApp</title>
+</head>
+<body>
+<main>
+    <div class="entrada"><div class="cartela"><div><h1 th:text="${status == 404 ? 'Este filme não está em cartaz' : (status == 403 ? 'Área só para a equipe' : 'A fita arrebentou')}">Algo saiu do roteiro</h1></div></div>
+        <div class="ficha"><p th:text="${status == 404 ? 'A página que você procurou não existe ou mudou de endereço.' : (status == 403 ? 'Sua conta não tem acesso a esta página.' : 'Tivemos um problema do nosso lado. Tente de novo em instantes.')}"></p>
+            <a class="bt principal" href="/filmes">Voltar para a programação</a></div></div>
+</main>
+</body>
+</html>
