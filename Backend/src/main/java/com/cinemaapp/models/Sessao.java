@@ -2,11 +2,16 @@ package com.cinemaapp.models;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.List;
 
 @Entity
 @Table(name = "sessoes")
 public class Sessao {
+
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("EEE dd/MM", Locale.of("pt", "BR"));
+    private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -59,6 +64,26 @@ public class Sessao {
 
     public Boolean getAtiva() { return ativa; }
     public void setAtiva(Boolean ativa) { this.ativa = ativa; }
+
+    // Filmes sem duração cadastrada contam como 2 horas
+    public LocalDateTime getTermino() {
+        Integer duracao = filme.getDuracao();
+        return dataHora.plusMinutes(duracao != null && duracao > 0 ? duracao : 120);
+    }
+
+    /** "qui 31/12" */
+    public String getDiaCurto() {
+        return dataHora.format(DIA).replace(".", "");
+    }
+
+    /** "14:00" */
+    public String getHora() {
+        return dataHora.format(HORA);
+    }
+
+    public boolean isAbertaParaReserva() {
+        return Boolean.TRUE.equals(ativa) && dataHora.isAfter(LocalDateTime.now());
+    }
 
     public List<Reserva> getReservas() { return reservas; }
     public void setReservas(List<Reserva> reservas) { this.reservas = reservas; }

@@ -20,8 +20,6 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        System.out.println("🔍 Buscando usuário por e-mail: " + email);
-
         Usuario usuario = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas"));
 
@@ -29,6 +27,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .username(usuario.getEmail())
                 .password(usuario.getSenha())
                 .roles(usuario.getRole())  // agora usa a role do banco (ex: "ADMIN" ou "USER")
+                .accountLocked(usuario.isBloqueado())
                 .build();
     }
 

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/pagina :: pagina(~{::head/title}, ~{::main/content()}, false)}">
+<head>
+    <title>Pagamento | CinemaApp</title>
+</head>
+<body>
+<main>
+    <section class="faixa"><div class="miolo pilha">
+        <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
+        <div class="linha entre">
+            <h1>Pague com Pix</h1>
+            <div><span>Poltronas guardadas por</span><div class="relogio" role="timer" th:attr="data-segundos=${segundos}">10:00</div></div>
+        </div>
+        <p class="aviso teste">Modo de teste. Nenhum valor é cobrado e este código não funciona em aplicativos de banco.</p>
+        <div class="bilhete imprimir"><div>
+            <div class="corpo">
+                <div><h2 th:text="${reserva.sessao.filme.titulo}">Filme</h2><p th:if="${reserva.sessao.cinema != null}" th:text="${reserva.sessao.cinema.nome}"></p></div>
+                <dl th:replace="~{fragments/partes :: fatos(${reserva})}"></dl>
+                <div class="linha entre">
+                    <span class="total" th:text="${'R$ ' + reserva.valorTotalFormatado}"></span>
+                    <form th:action="@{/reservas/{id}/pagamento/simular(id=${reserva.id})}" method="post"><button class="bt principal" type="submit">Simular pagamento</button></form>
+                </div>
+            </div>
+            <div class="canto"><div class="qr" th:utext="${qrCode}"></div><strong>Pix de teste</strong></div>
+        </div></div>
+        <div class="miolo estreito">
+            <label for="codigo-pix">Pix copia e cola</label>
+            <div class="linha"><input class="cresce" id="codigo-pix" readonly th:value="${codigoPix}"><button type="button" class="bt" data-copiar="codigo-pix">Copiar</button></div>
+        </div>
+        <form class="miolo estreito" th:action="@{/reservas/{id}/cancelar(id=${reserva.id})}" method="post"><button class="bt claro" type="submit">Desistir e liberar as poltronas</button></form>
+    </div></section>
+</main>
+</body>
+</html>

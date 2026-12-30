@@ -19,4 +19,9 @@ public interface FilmeRepository extends JpaRepository<Filme, Long> {
     Optional<Filme> findByIdWithSessoes(@Param("id") Long id);
 
     boolean existsByTmdbId(Long tmdbId);
+
+    // "Livre" por extenso só foi gravado pela importação antiga, que não consultava a classificação
+    @Query("SELECT f FROM Filme f WHERE f.tmdbId IS NOT NULL AND (f.emCartaz IS NULL OR f.emCartaz = true) "
+            + "AND (f.classificacao IS NULL OR f.classificacao IN ('', 'Livre'))")
+    List<Filme> findImportadosSemClassificacaoConfiavel();
 }

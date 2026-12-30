@@ -1,0 +1,12 @@
+{
+  "name": "cinemaapp-3d",
+  "private": true,
+  "description": "Cenas 3D do CinemaApp. O resultado fica em ../src/main/resources/static/js/cine3d.js e é versionado: só é preciso rodar isto ao mudar as cenas.",
+  "scripts": {
+    "build": "esbuild src/cine3d.js --bundle --minify --format=iife --global-name=Cine3D --legal-comments=eof --charset=utf8 --outfile=../src/main/resources/static/js/cine3d.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "three": "0.171.0"
+  }
+}

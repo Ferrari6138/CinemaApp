@@ -65,11 +65,27 @@ public class Filme {
     public Integer getDuracao() { return duracao; }
     public void setDuracao(Integer duracao) { this.duracao = duracao; }
 
-    public String getClassificacao() { return classificacao; }
-    public void setClassificacao(String classificacao) { this.classificacao = classificacao; }
+    public String getClassificacao() { return normalizarClassificacao(classificacao); }
+    public void setClassificacao(String classificacao) { this.classificacao = normalizarClassificacao(classificacao); }
+
+    // Formato único: "L", "10", "12", "14", "16" ou "18"; null quando não informada.
+    // Aplicado também na leitura porque o banco pode ter "14+", "Livre" ou "" de versões antigas.
+    public static String normalizarClassificacao(String valor) {
+        if (valor == null || valor.isBlank()) return null;
+        String limpo = valor.trim().toUpperCase().replace("+", "");
+        // "A14" e "AL" são a forma usada na autoclassificação
+        if (limpo.matches("A(L|\\d+)")) limpo = limpo.substring(1);
+        return limpo.equals("LIVRE") ? "L" : limpo;
+    }
 
     public String getImagem() { return imagem; }
     public void setImagem(String imagem) { this.imagem = imagem; }
+
+    /** Endereço da capa: do TMDB ou enviada pelo administrador. Null quando o filme não tem capa. */
+    public String getCapaUrl() {
+        if (imagem == null || imagem.isBlank()) return null;
+        return imagem.startsWith("http") ? imagem : "/uploads/" + imagem;
+    }
 
     public Long getTmdbId() { return tmdbId; }
     public void setTmdbId(Long tmdbId) { this.tmdbId = tmdbId; }
@@ -98,6 +114,8 @@ public class Filme {
 
     public String getDuracaoFormatada() {
         if (duracao == null) return "";
-        return (duracao / 60) + "h " + (duracao % 60) + "min";
+        int horas = duracao / 60, minutos = duracao % 60;
+        if (horas == 0) return minutos + "min";
+        return horas + "h" + (minutos == 0 ? "" : " " + minutos + "min");
     }
 }

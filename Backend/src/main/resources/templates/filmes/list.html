@@ -1,104 +1,65 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/pagina :: pagina(~{::head/title}, ~{::main/content()}, true)}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Filmes em Cartaz | CinemaApp</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-    <link rel="stylesheet" th:href="@{/css/cinema.css}">
+    <title>Programação | CinemaApp</title>
 </head>
 <body>
-<nav th:replace="~{fragments/header :: navbar}"></nav>
-
-<div class="container py-4">
-
-    <div th:if="${success}" class="alert alert-cinema alert-success alert-dismissible fade show mb-3">
-        <i class="bi bi-check-circle me-2"></i><span th:text="${success}"></span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
-    <div th:if="${error}" class="alert alert-cinema alert-danger alert-dismissible fade show mb-3">
-        <i class="bi bi-exclamation-circle me-2"></i><span th:text="${error}"></span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
-
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h1 class="h4 fw-bold mb-0">
-            <i class="bi bi-camera-reels text-accent me-2"></i>Em Cartaz
-        </h1>
-        <a th:href="@{/filmes/novo}" sec:authorize="hasRole('ADMIN')" class="btn btn-cinema btn-sm">
-            <i class="bi bi-plus-lg me-1"></i>Novo Filme
-        </a>
-    </div>
-
-    <div class="genre-filter">
-        <a th:href="@{/filmes}" class="genre-chip"
-           th:classappend="${generoId == null and (q == null or #strings.isEmpty(q))} ? ' active' : ''">Todos</a>
-        <a th:each="g : ${generos}"
-           th:href="@{/filmes(generoId=${g.id})}"
-           th:text="${g.nome}"
-           class="genre-chip"
-           th:classappend="${generoId != null and generoId == g.id} ? ' active' : ''"></a>
-    </div>
-
-    <p th:if="${q != null and !#strings.isEmpty(q)}" class="text-dim mb-3">
-        <i class="bi bi-search me-1"></i>
-        Resultados para "<strong th:text="${q}"></strong>"
-        — <a th:href="@{/filmes}" class="text-accent" style="text-decoration:none">Limpar</a>
-    </p>
-
-    <div class="film-carousel" th:if="${!filmes.empty}">
-        <button type="button" class="carousel-arrow carousel-arrow-left" aria-label="Anterior">
-            <i class="bi bi-chevron-left"></i>
-        </button>
-        <div class="film-carousel-track">
-            <a th:each="filme : ${filmes}"
-               th:href="@{/filmes/{id}(id=${filme.id})}"
-               class="film-card">
-                <div class="film-card-poster">
-                    <img th:if="${filme.imagem != null}"
-                         th:src="${filme.imagem.startsWith('http') ? filme.imagem : '/uploads/' + filme.imagem}"
-                         th:alt="${filme.titulo}" loading="lazy">
-                    <div th:if="${filme.imagem == null}" class="no-poster">
-                        <i class="bi bi-film"></i>
-                    </div>
-                    <span th:if="${!filme.isEmCartaz()}" sec:authorize="hasRole('ADMIN')"
-                          class="badge-cancelada" style="position:absolute; top:8px; right:8px; z-index:2">
-                        Fora de cartaz
-                    </span>
-                </div>
-                <div class="film-card-body">
-                    <div class="film-card-title" th:text="${filme.titulo}">Título</div>
-                    <div class="d-flex gap-1 flex-wrap mb-2">
-                        <span th:each="g : ${filme.generos}" class="badge-genero" th:text="${g.nome}"></span>
-                    </div>
-                    <div class="film-card-meta">
-                        <span th:if="${filme.duracao != null}" th:text="${filme.getDuracaoFormatada()}">2h</span>
-                        <span th:if="${filme.classificacao != null}" class="badge-genero" th:text="${filme.classificacao}">14+</span>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="film-card-price" th:text="'R$ ' + ${filme.getPrecoFormatado()}">R$ 25,00</span>
-                        <span class="text-accent" style="font-size:0.8rem">Ver sessões →</span>
-                    </div>
-                </div>
-            </a>
+<main>
+    <section class="fachada" data-fachada th:attr="data-filmes=${fachada}" aria-label="Fachada do cinema">
+        <div class="cena"></div>
+        <div class="letreiro">Hoje no CinemaApp</div>
+        <div class="comandos">
+            <a class="bt principal" href="#programacao" data-entrar>Entrar no cinema</a>
+            <button type="button" class="bt claro" data-pausar hidden>Pausar movimento</button>
         </div>
-        <button type="button" class="carousel-arrow carousel-arrow-right" aria-label="Próximo">
-            <i class="bi bi-chevron-right"></i>
-        </button>
-    </div>
-
-    <div th:if="${filmes.empty}" class="text-center py-5">
-        <div style="font-size:5rem; opacity:0.3"><i class="bi bi-camera-reels"></i></div>
-        <h4 class="text-dim mt-3">Nenhum filme encontrado</h4>
-        <a th:href="@{/filmes}" class="text-accent">Ver todos os filmes</a>
-    </div>
-</div>
-
-<footer class="cinema-footer">
-    <div class="container">&copy; 2025 CinemaApp. Todos os direitos reservados.</div>
-</footer>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script th:src="@{/js/carousel.js}"></script>
+    </section>
+    <section class="faixa" id="programacao"><div class="miolo pilha">
+        <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
+        <div class="linha entre">
+            <h1>Programação</h1>
+            <a sec:authorize="hasRole('ADMIN')" class="bt principal" th:href="@{/filmes/novo}">Novo filme</a>
+        </div>
+        <div class="filtros entre">
+            <nav class="dias" aria-label="Dia">
+                <a class="dia" th:attr="aria-current=${dia == null ? 'true' : null}"
+                   th:href="@{/filmes(q=${q},generoId=${generoId})} + '#programacao'">todos os<b>Dias</b></a>
+                <a th:each="d : ${dias}" class="dia" th:attr="aria-current=${d == dia ? 'true' : null}"
+                   th:href="@{/filmes(dia=${d},q=${q},generoId=${generoId})} + '#programacao'"><th:block
+                        th:text="${#strings.replace(#temporals.format(d, 'EEE'), '.', '')}">qui</th:block><b th:text="${d.dayOfMonth}">31</b></a>
+            </nav>
+            <form class="filtros" action="/filmes#programacao" method="get" role="search">
+                <input th:if="${dia != null}" type="hidden" name="dia" th:value="${dia}">
+                <div class="busca"><input type="search" name="q" aria-label="Buscar filmes" placeholder="Buscar filme" th:value="${q}"><button class="bt mini" type="submit">Buscar</button></div>
+                <select name="generoId" aria-label="Gênero" data-envia>
+                    <option value="">Todos os gêneros</option>
+                    <option th:each="g : ${generos}" th:value="${g.id}" th:text="${g.nome}" th:selected="${g.id == generoId}"></option>
+                </select>
+            </form>
+        </div>
+        <ul th:if="${!programacao.empty}" class="programa">
+            <li th:each="item : ${programacao}" th:with="filme=${item.filme()}, sessoes=${item.sessoes()}">
+                <a th:href="@{/filmes/{id}(id=${filme.id})}" tabindex="-1" aria-hidden="true"><div th:replace="~{fragments/partes :: cartaz(${filme})}"></div></a>
+                <div>
+                    <h2><a class="titulo" th:href="@{/filmes/{id}(id=${filme.id})}" th:text="${filme.titulo}">Filme</a></h2>
+                    <div class="dados">
+                        <th:block th:replace="~{fragments/partes :: classificacao(${filme.classificacao})}"></th:block>
+                        <span th:text="${filme.duracaoFormatada}"></span>
+                        <span><th:block th:each="g, st : ${filme.generos}" th:if="${st.index < 2}" th:text="${(st.first ? '' : ', ') + g.nome}"></th:block></span>
+                        <strong th:text="${'R$ ' + filme.precoFormatado}"></strong>
+                    </div>
+                </div>
+                <div class="horarios">
+                    <th:block th:each="s, st : ${sessoes}" th:if="${st.index < 4}"><a th:replace="~{fragments/partes :: canhoto(${s})}"></a></th:block>
+                    <span th:if="${sessoes.empty}" class="fraco">Sem sessões marcadas</span>
+                </div>
+            </li>
+        </ul>
+        <div th:if="${programacao.empty}" class="vazio">
+            <h2>Nenhum filme encontrado</h2>
+            <a class="bt" href="/filmes#programacao">Ver toda a programação</a>
+        </div>
+    </div></section>
+</main>
 </body>
 </html>

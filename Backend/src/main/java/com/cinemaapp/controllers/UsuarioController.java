@@ -1,8 +1,18 @@
 package com.cinemaapp.controllers;
 
 import com.cinemaapp.models.Usuario;
+import com.cinemaapp.security.LoginsAtivos;
+import com.cinemaapp.service.ContaService;
+import com.cinemaapp.service.ImagemService;
 import com.cinemaapp.service.UsuarioService;
-import org.springframework.beans.factory.annotation.Value;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import java.security.Principal;
+import java.util.Map;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,10 +22,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 @Controller
 @RequestMapping("/usuarios")
@@ -24,10 +30,16 @@ public class UsuarioController {
     private final UsuarioService usuarioService;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${app.upload.dir}")
-    private String uploadDir;
+    private final ImagemService imagemService;
+    private final ContaService contaService;
+    private final LoginsAtivos logins;
 
-    public UsuarioController(UsuarioService usuarioService, PasswordEncoder passwordEncoder) {
+    public UsuarioController(UsuarioService usuarioService, PasswordEncoder passwordEncoder,
+                             ImagemService imagemService, ContaService contaService,
+                             LoginsAtivos logins) {
+        this.logins = logins;
+        this.imagemService = imagemService;
+        this.contaService = contaService;
         this.usuarioService = usuarioService;
         this.passwordEncoder = passwordEncoder;
     }
@@ -62,16 +74,14 @@ public class UsuarioController {
             return "redirect:/usuarios/configuracoes";
         }
         try {
-            String nomeOriginal = Paths.get(file.getOriginalFilename()).getFileName().toString();
-            String fileName = System.currentTimeMillis() + "_" + nomeOriginal;
-            Path filePath = Paths.get(uploadDir).resolve(fileName);
-            Files.createDirectories(filePath.getParent());
-            file.transferTo(filePath);
-            usuario.setAvatar(fileName);
+            String antiga = usuario.getAvatar();
+            usuario.setAvatar(imagemService.salvar(file));
             usuarioService.save(usuario);
-            ra.addFlashAttribute("success", "Avatar atualizado com sucesso!");
-        } catch (IOException e) {
-            ra.addFlashAttribute("error", "Erro ao fazer upload: " + e.getMessage());
+            imagemService.apagar(antiga);
+            ra.addFlashAttribute("success", "Foto atualizada.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+            return "redirect:/usuarios/configuracoes";
         }
         return "redirect:/usuarios/perfil";
     }
@@ -81,6 +91,7 @@ public class UsuarioController {
             @RequestParam("senhaAtual") String senhaAtual,
             @RequestParam("novaSenha") String novaSenha,
             @RequestParam("confirmaSenha") String confirmaSenha,
+            HttpServletRequest request,
             RedirectAttributes ra) {
         Usuario usuario = getAuthenticatedUser();
         if (usuario == null) return "redirect:/auth/login";
@@ -97,7 +108,29 @@ public class UsuarioController {
             return "redirect:/usuarios/configuracoes";
         }
         usuarioService.atualizarSenha(usuario, novaSenha);
-        ra.addFlashAttribute("success", "Senha atualizada com sucesso!");
+        logins.encerrarOutros(usuario.getEmail(), request.getSession().getId());
+        ra.addFlashAttribute("success", "Senha trocada. Os outros aparelhos conectados à sua conta saíram.");
         return "redirect:/usuarios/perfil";
+    }
+
+    @GetMapping("/meus-dados")
+    public ResponseEntity<Map<String, Object>> meusDados(Principal principal) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"meus-dados-cinemaapp.json\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(contaService.exportar(principal.getName()));
+    }
+
+    @PostMapping("/excluir-conta")
+    public String excluirConta(@RequestParam String senha, Principal principal, HttpServletRequest request,
+                               HttpServletResponse response, RedirectAttributes ra) {
+        try {
+            contaService.excluir(principal.getName(), senha);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+            return "redirect:/usuarios/configuracoes";
+        }
+        new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
+        return "redirect:/auth/login?contaExcluida=true";
     }
 }

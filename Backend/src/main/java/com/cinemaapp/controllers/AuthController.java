@@ -6,7 +6,10 @@ import com.cinemaapp.service.UsuarioService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mail.MailException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,14 +17,16 @@ import org.springframework.security.web.authentication.logout.SecurityContextLog
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.Optional;
 
 @Controller
 @RequestMapping("/auth")
 public class AuthController {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     private final UsuarioService usuarioService;
     private final PasswordEncoder passwordEncoder;
@@ -33,24 +38,39 @@ public class AuthController {
         this.passwordEncoder = passwordEncoder;
     }
 
+    // Só os campos do formulário podem vir da requisição. Sem isto, um POST com "role" ou
+    // "id" criaria um administrador ou sobrescreveria a conta de outro usuário.
+    @InitBinder("usuario")
+    public void initBinder(WebDataBinder binder) {
+        binder.setAllowedFields("nome", "email", "senha");
+    }
+
     // Exibe o formulário de login
     @GetMapping("/login")
     public String showLoginForm(
             @RequestParam(required = false) Boolean error,
             @RequestParam(required = false) Boolean logout,
             @RequestParam(required = false) Boolean registerSuccess,
+            @RequestParam(required = false) Boolean espera,
+            @RequestParam(required = false) Boolean contaExcluida,
             Model model) {
 
         if (Boolean.TRUE.equals(error)) {
-            model.addAttribute("error", "Credenciais inválidas");
+            model.addAttribute("error", "Email ou senha incorretos, ou conta bloqueada.");
         }
 
         if (Boolean.TRUE.equals(logout)) {
-            model.addAttribute("message", "Logout realizado com sucesso");
+            model.addAttribute("message", "Você saiu da sua conta.");
         }
 
         if (Boolean.TRUE.equals(registerSuccess)) {
-            model.addAttribute("message", "Registro realizado com sucesso! Faça login.");
+            model.addAttribute("message", "Conta criada. Agora é só entrar.");
+        }
+        if (Boolean.TRUE.equals(espera)) {
+            model.addAttribute("error", "Muitas tentativas seguidas. Espere 10 minutos ou recupere a sua senha.");
+        }
+        if (Boolean.TRUE.equals(contaExcluida)) {
+            model.addAttribute("message", "Sua conta foi excluída e seus dados pessoais foram apagados.");
         }
 
         return "auth/login";
@@ -96,10 +116,8 @@ public class AuthController {
             String senhaCriptografada = passwordEncoder.encode(usuario.getSenha());
             usuario.setSenha(senhaCriptografada);
 
-            // Define a role padrão se não estiver definida
-            if (usuario.getRole() == null || usuario.getRole().isEmpty()) {
-                usuario.setRole("USER");
-            }
+            // Cadastro público sempre cria usuário comum
+            usuario.setRole("USER");
 
             usuarioService.save(usuario);
 
@@ -114,7 +132,8 @@ public class AuthController {
             return "redirect:/auth/register";
         } catch (Exception e) {
             // Trata outros erros
-            redirectAttributes.addFlashAttribute("error", "Erro durante o registro: " + e.getMessage());
+            log.error("Falha no cadastro", e);
+            redirectAttributes.addFlashAttribute("error", "Não foi possível criar a conta agora. Tente novamente.");
             redirectAttributes.addFlashAttribute("usuario", usuario);
             return "redirect:/auth/register";
         }
@@ -138,13 +157,16 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public String forgotPassword(@RequestParam("email") String email, RedirectAttributes redirectAttributes) {
-        Optional<Usuario> usuario = usuarioService.findByEmail(email);
-        if (usuario.isPresent()) {
-            passwordResetService.sendResetLink(usuario.get());
-            redirectAttributes.addFlashAttribute("message", "E-mail de recuperação enviado!");
-        } else {
-            redirectAttributes.addFlashAttribute("error", "E-mail não encontrado.");
-        }
+        usuarioService.findByEmail(email).ifPresent(usuario -> {
+            try {
+                passwordResetService.sendResetLink(usuario);
+            } catch (MailException e) {
+                log.error("Falha ao enviar o e-mail de recuperação de senha", e);
+            }
+        });
+        // A resposta é sempre a mesma: assim a tela não revela quem tem conta no site
+        redirectAttributes.addFlashAttribute("message",
+                "Se houver uma conta com este email, o link chega em alguns minutos.");
         return "redirect:/auth/forgot-password";
     }
 

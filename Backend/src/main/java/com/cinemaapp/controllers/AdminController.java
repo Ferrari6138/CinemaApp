@@ -1,7 +1,10 @@
 package com.cinemaapp.controllers;
 
 import com.cinemaapp.service.CinemaManagerService;
+import com.cinemaapp.models.Filme;
 import com.cinemaapp.service.FilmeService;
+import com.cinemaapp.service.PainelService;
+import com.cinemaapp.service.SessaoService;
 import com.cinemaapp.service.ReservaService;
 import com.cinemaapp.service.UsuarioService;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,9 +26,14 @@ public class AdminController {
     private final ReservaService reservaService;
     private final UsuarioService usuarioService;
     private final CinemaManagerService cinemaManagerService;
+    private final SessaoService sessaoService;
+    private final PainelService painelService;
 
     public AdminController(FilmeService filmeService, ReservaService reservaService,
-                            UsuarioService usuarioService, CinemaManagerService cinemaManagerService) {
+                            UsuarioService usuarioService, CinemaManagerService cinemaManagerService,
+                           SessaoService sessaoService, PainelService painelService) {
+        this.sessaoService = sessaoService;
+        this.painelService = painelService;
         this.filmeService = filmeService;
         this.reservaService = reservaService;
         this.usuarioService = usuarioService;
@@ -36,12 +44,24 @@ public class AdminController {
     public String dashboard(Model model) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         model.addAttribute("user", usuarioService.findByEmail(auth.getName()).orElse(null));
-        model.addAttribute("totalFilmes", filmeService.count());
-        model.addAttribute("totalReservas", reservaService.countConfirmadas());
+        model.addAttribute("totalFilmes", filmeService.findAll().stream().filter(Filme::isEmCartaz).count());
+        model.addAttribute("poltronasVendidas", painelService.poltronasVendidas());
+        model.addAttribute("proximasSessoes", painelService.proximasSessoes(6));
+        model.addAttribute("receitaPorFilme", painelService.receitaPorFilme(6));
+        model.addAttribute("reservasPorDia", painelService.reservasPorDia());
         model.addAttribute("receita", reservaService.sumReceita());
         model.addAttribute("totalUsuarios", usuarioService.count());
         model.addAttribute("reservasRecentes", reservaService.findRecentes());
         return "admin/dashboard";
+    }
+
+    @GetMapping("/filmes")
+    public String filmes(Model model) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        model.addAttribute("user", usuarioService.findByEmail(auth.getName()).orElse(null));
+        model.addAttribute("filmes", filmeService.findAll());
+        model.addAttribute("sessoes", sessaoService.futurasPorFilme());
+        return "admin/filmes";
     }
 
     @GetMapping("/reservas")

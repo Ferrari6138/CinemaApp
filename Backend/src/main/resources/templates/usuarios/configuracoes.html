@@ -1,96 +1,38 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/pagina :: pagina(~{::head/title}, ~{::main/content()}, false)}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Configurações | CinemaApp</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-    <link rel="stylesheet" th:href="@{/css/cinema.css}">
+    <title>Senha e privacidade | CinemaApp</title>
 </head>
 <body>
-<nav th:replace="~{fragments/header :: navbar}"></nav>
-
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-lg-7">
-
-            <div th:if="${success}" class="alert alert-cinema alert-success alert-dismissible fade show mb-3">
-                <i class="bi bi-check-circle me-2"></i><span th:text="${success}"></span>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-            <div th:if="${error}" class="alert alert-cinema alert-danger alert-dismissible fade show mb-3">
-                <i class="bi bi-exclamation-circle me-2"></i><span th:text="${error}"></span>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-
-            <!-- Avatar -->
-            <div class="cinema-card mb-4">
-                <div class="card-header"><i class="bi bi-image text-accent me-2"></i>Foto de Perfil</div>
-                <div class="p-4 cinema-form">
-                    <div class="mb-3 d-flex align-items-center gap-3">
-                        <img th:if="${user.avatar != null}"
-                             th:src="@{/uploads/{a}(a=${user.avatar})}"
-                             style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--accent)">
-                        <img th:if="${user.avatar == null}"
-                             th:src="@{/uploads/default-avatar.jpg}"
-                             style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--border)">
-                        <div class="text-dim" style="font-size:0.85rem">
-                            <strong th:text="${user.nome}">Nome</strong><br>
-                            <span th:text="${user.email}">email</span>
-                        </div>
-                    </div>
-                    <form th:action="@{/usuarios/configuracoes/avatar}" method="post" enctype="multipart/form-data">
-                        <div class="mb-3">
-                            <label class="form-label">Nova foto (JPG, PNG — máx 10MB)</label>
-                            <input type="file" name="avatar" class="form-control" accept="image/*" required>
-                        </div>
-                        <button type="submit" class="btn btn-cinema btn-sm">
-                            <i class="bi bi-upload me-1"></i>Atualizar Foto
-                        </button>
-                    </form>
-                </div>
-            </div>
-
-            <!-- Password -->
-            <div class="cinema-card">
-                <div class="card-header"><i class="bi bi-lock text-accent me-2"></i>Alterar Senha</div>
-                <div class="p-4 cinema-form">
-                    <form th:action="@{/usuarios/configuracoes/senha}" method="post">
-                        <div class="mb-3">
-                            <label class="form-label">Senha atual</label>
-                            <input type="password" name="senhaAtual" class="form-control"
-                                   placeholder="Digite sua senha atual" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Nova senha</label>
-                            <input type="password" name="novaSenha" class="form-control"
-                                   placeholder="Mín. 6 caracteres" required minlength="6">
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label">Confirmar nova senha</label>
-                            <input type="password" name="confirmaSenha" class="form-control"
-                                   placeholder="Repita a senha" required>
-                        </div>
-                        <button type="submit" class="btn btn-outline-cinema btn-sm">
-                            <i class="bi bi-shield-check me-1"></i>Alterar Senha
-                        </button>
-                    </form>
-                </div>
-            </div>
-
-            <div class="mt-3">
-                <a th:href="@{/usuarios/perfil}" class="btn btn-ghost btn-sm">
-                    <i class="bi bi-arrow-left me-1"></i>Voltar ao perfil
-                </a>
-            </div>
+<main>
+    <section class="faixa"><div class="miolo pilha">
+        <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
+        <h1>Senha e privacidade</h1>
+        <div class="graficos">
+            <form class="painel" th:action="@{/usuarios/configuracoes/senha}" method="post">
+                <h2>Trocar a senha</h2>
+                <input type="text" name="username" autocomplete="username" th:value="${user.email}" hidden>
+                <div><label for="senhaAtual">Senha atual</label><input id="senhaAtual" type="password" name="senhaAtual" autocomplete="current-password" required></div>
+                <div><label for="novaSenha">Senha nova</label><input id="novaSenha" type="password" name="novaSenha" minlength="6" pattern="(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z]).{6,}" title="Pelo menos 6 caracteres, com letra maiúscula, letra minúscula e número" autocomplete="new-password" required><p class="dica">Pelo menos 6 caracteres, com maiúscula, minúscula e número.</p></div>
+                <div><label for="confirmaSenha">Repita a senha nova</label><input id="confirmaSenha" type="password" name="confirmaSenha" autocomplete="new-password" required></div>
+                <button class="bt principal" type="submit">Trocar senha</button>
+            </form>
+            <form class="painel" th:action="@{/usuarios/configuracoes/avatar}" method="post" enctype="multipart/form-data">
+                <h2>Foto</h2>
+                <img th:if="${user.avatar != null}" class="foto grande" th:src="@{/uploads/{a}(a=${user.avatar})}" alt="Sua foto atual"><span th:if="${user.avatar == null}" class="foto grande letra" aria-hidden="true" th:text="${#strings.toUpperCase(#strings.substring(user.nome, 0, 1))}">G</span>
+                <div><label for="avatar">Escolher outra</label><input id="avatar" type="file" name="avatar" accept="image/jpeg,image/png" required><p class="dica">A foto é regravada antes de guardar, sem os dados de localização.</p></div>
+                <button class="bt" type="submit">Enviar foto</button>
+            </form>
+            <div class="painel"><h2>Seus dados</h2><p>Baixe um arquivo com o seu cadastro e todas as suas reservas.</p><div><a class="bt" th:href="@{/usuarios/meus-dados}">Baixar meus dados</a></div>
+                <p><a th:href="@{/privacidade}">Como usamos os seus dados</a></p></div>
+            <form class="painel" th:action="@{/usuarios/excluir-conta}" method="post" data-confirma="Excluir para sempre">
+                <h2>Excluir a conta</h2><p>Seu nome, email e foto são apagados. As sessões futuras são canceladas. Não dá para desfazer.</p>
+                <div><label for="senhaExcluir">Sua senha</label><input id="senhaExcluir" type="password" name="senha" autocomplete="current-password" required></div>
+                <button class="bt perigo" type="submit">Excluir conta</button>
+            </form>
         </div>
-    </div>
-</div>
-
-<footer class="cinema-footer">
-    <div class="container">&copy; 2025 CinemaApp. Todos os direitos reservados.</div>
-</footer>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    </div></section>
+</main>
 </body>
 </html>

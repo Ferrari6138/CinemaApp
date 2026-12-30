@@ -2,6 +2,7 @@ package com.cinemaapp.controllers;
 
 import com.cinemaapp.models.Sessao;
 import com.cinemaapp.repository.CinemaRepository;
+import com.cinemaapp.service.ExclusaoBloqueadaException;
 import com.cinemaapp.service.FilmeService;
 import com.cinemaapp.service.SessaoService;
 import com.cinemaapp.service.UsuarioService;
@@ -14,10 +15,13 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 @Controller
 @RequestMapping("/sessoes")
 public class SessaoController {
+
+    private static final DateTimeFormatter HORARIO = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
     private final SessaoService sessaoService;
     private final FilmeService filmeService;
@@ -35,6 +39,20 @@ public class SessaoController {
     private com.cinemaapp.models.Usuario getUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return usuarioService.findByEmail(auth.getName()).orElse(null);
+    }
+
+    // Se a sala já estiver ocupada, prepara o formulário com o aviso e o que foi digitado
+    private boolean salaOcupada(Sessao sessao, Model model) {
+        Sessao outra = sessaoService.buscarConflito(sessao).orElse(null);
+        if (outra == null) return false;
+        model.addAttribute("error", sessao.getSala() + " já está ocupada: \"" + outra.getFilme().getTitulo()
+                + "\" vai de " + HORARIO.format(outra.getDataHora()) + " a " + HORARIO.format(outra.getTermino())
+                + ". Escolha outro horário ou outra sala.");
+        model.addAttribute("user", getUser());
+        model.addAttribute("filme", sessao.getFilme());
+        model.addAttribute("sessao", sessao);
+        model.addAttribute("cinemas", cinemaRepository.findAll());
+        return true;
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -55,6 +73,7 @@ public class SessaoController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm") LocalDateTime dataHora,
             @RequestParam String sala,
             @RequestParam Integer capacidade,
+            Model model,
             RedirectAttributes ra) {
 
         Sessao sessao = new Sessao();
@@ -64,6 +83,7 @@ public class SessaoController {
         sessao.setSala(sala);
         sessao.setCapacidade(capacidade);
         sessao.setAtiva(true);
+        if (salaOcupada(sessao, model)) return "sessoes/form";
         sessaoService.save(sessao);
 
         ra.addFlashAttribute("success", "Sessão criada com sucesso!");
@@ -90,6 +110,7 @@ public class SessaoController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm") LocalDateTime dataHora,
             @RequestParam String sala,
             @RequestParam Integer capacidade,
+            Model model,
             RedirectAttributes ra) {
 
         Sessao sessao = sessaoService.findById(id).orElseThrow();
@@ -97,6 +118,7 @@ public class SessaoController {
         sessao.setDataHora(dataHora);
         sessao.setSala(sala);
         sessao.setCapacidade(capacidade);
+        if (salaOcupada(sessao, model)) return "sessoes/form";
         sessaoService.save(sessao);
 
         ra.addFlashAttribute("success", "Sessão atualizada com sucesso!");
@@ -108,8 +130,12 @@ public class SessaoController {
     public String deletar(@PathVariable Long id, RedirectAttributes ra) {
         Sessao sessao = sessaoService.findById(id).orElseThrow();
         Long filmeId = sessao.getFilme().getId();
-        sessaoService.deleteById(id);
-        ra.addFlashAttribute("success", "Sessão removida.");
+        try {
+            sessaoService.deleteById(id);
+            ra.addFlashAttribute("success", "Sessão removida.");
+        } catch (ExclusaoBloqueadaException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        }
         return "redirect:/filmes/" + filmeId;
     }
 }

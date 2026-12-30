@@ -5,12 +5,14 @@ import com.cinemaapp.models.PasswordResetToken;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.PasswordResetTokenRepository;
 import com.cinemaapp.repository.UsuarioRepository;
+import com.cinemaapp.security.LoginsAtivos;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -18,6 +20,9 @@ import java.util.UUID;
 
 @Service
 public class PasswordResetService {
+
+    @Autowired
+    private LoginsAtivos logins;
 
     @Autowired
     private PasswordResetTokenRepository tokenRepository;
@@ -34,6 +39,7 @@ public class PasswordResetService {
     @Value("${app.base-url}")
     private String baseUrl;
 
+    @Transactional
     public void sendResetLink(Usuario usuario) {
         // Gera um token único
         String token = UUID.randomUUID().toString();
@@ -58,6 +64,7 @@ public class PasswordResetService {
         mailSender.send(message);
     }
 
+    @Transactional
     public boolean updatePassword(String token, String newPassword) {
         Optional<PasswordResetToken> optionalToken = tokenRepository.findByToken(token);
         if (optionalToken.isPresent() && !optionalToken.get().isExpired()) {
@@ -65,6 +72,7 @@ public class PasswordResetService {
             usuario.setSenha(passwordEncoder.encode(newPassword));
             usuarioRepository.save(usuario);
             tokenRepository.delete(optionalToken.get());
+            logins.encerrar(usuario.getEmail()); // quem estava dentro com a senha antiga sai
             return true;
         }
         return false;
