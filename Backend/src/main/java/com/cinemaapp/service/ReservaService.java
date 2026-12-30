@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -35,11 +36,14 @@ public class ReservaService {
     private final UsuarioRepository usuarioRepository;
     private final SessaoRepository sessaoRepository;
     private final SessaoService sessaoService;
+    private final LugaresAcessiveis lugaresAcessiveis;
 
     public ReservaService(ReservaRepository reservaRepository,
                           UsuarioRepository usuarioRepository,
                           SessaoRepository sessaoRepository,
-                          SessaoService sessaoService) {
+                          SessaoService sessaoService,
+                          LugaresAcessiveis lugaresAcessiveis) {
+        this.lugaresAcessiveis = lugaresAcessiveis;
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
         this.sessaoRepository = sessaoRepository;
@@ -48,6 +52,15 @@ public class ReservaService {
 
     @Transactional
     public Reserva criarReserva(Long sessaoId, String assentosSelecionados, String emailUsuario) {
+        return criarReserva(sessaoId, assentosSelecionados, emailUsuario, false);
+    }
+
+    /**
+     * @param declaraPrecisar a pessoa confirmou que alguém do grupo precisa dos lugares de cadeirante
+     *                        ou acompanhante. Só autoriza a reserva: não é guardado em lugar nenhum.
+     */
+    @Transactional
+    public Reserva criarReserva(Long sessaoId, String assentosSelecionados, String emailUsuario, boolean declaraPrecisar) {
         Usuario usuario = usuarioRepository.findByEmail(emailUsuario)
                 .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
 
@@ -81,6 +94,16 @@ public class ReservaService {
             }
             if (ocupados.contains(assento)) {
                 throw new RuntimeException("Assento " + assento + " já está ocupado.");
+            }
+        }
+
+        if (!declaraPrecisar) {
+            Map<String, String> acessiveis = lugaresAcessiveis.daSessao(sessao);
+            for (String assento : assentos) {
+                if (acessiveis.containsKey(assento)) {
+                    throw new RuntimeException("O lugar " + assento + " é para " + acessiveis.get(assento)
+                            + ". Para reservá-lo, confirme que alguém do grupo precisa dele.");
+                }
             }
         }
 

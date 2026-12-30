@@ -18,7 +18,10 @@
                     th:value="${sessao.dataHora != null ? #temporals.format(sessao.dataHora, 'yyyy-MM-dd''T''HH:mm') : ''}" required></div>
                 <div class="m"><label for="sala">Sala</label><select id="sala" name="sala" required>
                     <option value="">Escolha uma sala</option>
-                    <option th:each="s : ${ {'Sala 1','Sala 2','Sala 3','Sala 4','Sala VIP','IMAX','3D'} }" th:value="${s}" th:text="${s}" th:selected="${sessao.sala == s}"></option></select></div>
+                    <option th:each="s : ${salas}" th:value="${s}" th:text="${s}" th:selected="${sessao.sala == s}"></option></select></div>
+                <div class="m"><label for="audio">Áudio</label><select id="audio" name="audio" required>
+                    <option value="">Escolha o áudio</option>
+                    <option th:each="a : ${audios}" th:value="${a}" th:text="${a.nome}" th:selected="${sessao.audio == a}"></option></select></div>
                 <div class="m"><label for="capacidade">Poltronas</label><input id="capacidade" type="number" name="capacidade" th:value="${sessao.capacidade != null ? sessao.capacidade : 100}" min="10" max="100" required>
                     <p class="dica">O mapa vai até 100 lugares.</p></div>
             </div>

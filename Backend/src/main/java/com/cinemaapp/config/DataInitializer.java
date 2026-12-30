@@ -218,6 +218,7 @@ public class DataInitializer {
                     sessao(f8, campinas1, base.plusDays(2).withHour(20), "Sala 3", 80)
                 );
 
+                for (int i = 0; i < sessoes.size(); i++) sessoes.get(i).setAudio(i % 3 == 1 ? Audio.LEGENDADO : Audio.DUBLADO);
                 sessaoRepository.saveAll(sessoes);
                 System.out.println("Sessões criadas: " + sessoes.size() + " sessões de teste");
 

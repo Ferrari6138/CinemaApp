@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/pagina :: pagina(~{::head/title}, ~{::main/content()}, false)}">
+<head>
+    <title>Lugares acessíveis | CinemaApp</title>
+</head>
+<body>
+<main>
+    <section class="faixa"><div class="miolo pilha">
+        <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
+        <div><h1>Lugares acessíveis</h1><p th:text="${cinema.nome}"></p></div>
+        <p>Escreva as poltronas separadas por vírgula. A mudança vale para todas as sessões da sala, e quem já comprou mantém o lugar.</p>
+        <div class="sala-lista">
+            <form class="painel" th:each="s, st : ${salas}" th:action="@{/admin/cinemas/{id}/lugares(id=${cinema.id})}" method="post">
+                <h2 th:text="${s.key}">Sala 1</h2>
+                <input type="hidden" name="sala" th:value="${s.key}">
+                <div class="campos">
+                    <div class="m"><label th:for="${'cad' + st.index}">Cadeirante</label><input th:id="${'cad' + st.index}" name="cadeirante" maxlength="120" autocomplete="off" th:value="${#strings.replace(s.value.cadeirante(), ',', ', ')}"></div>
+                    <div class="m"><label th:for="${'aco' + st.index}">Acompanhante</label><input th:id="${'aco' + st.index}" name="acompanhante" maxlength="120" autocomplete="off" th:value="${#strings.replace(s.value.acompanhante(), ',', ', ')}"></div>
+                </div>
+                <div><button class="bt mini" type="submit" th:aria-label="${'Salvar ' + s.key}">Salvar</button></div>
+            </form>
+        </div>
+        <div><a class="bt claro" th:href="@{/admin/cinemas}">Voltar</a></div>
+    </div></section>
+</main>
+</body>
+</html>

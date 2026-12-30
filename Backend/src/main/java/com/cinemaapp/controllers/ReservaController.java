@@ -3,6 +3,7 @@ package com.cinemaapp.controllers;
 import com.cinemaapp.models.Reserva;
 import com.cinemaapp.models.Sessao;
 import com.cinemaapp.models.Usuario;
+import com.cinemaapp.service.LugaresAcessiveis;
 import com.cinemaapp.service.MapaAssentos;
 import com.cinemaapp.service.PixTesteService;
 import com.cinemaapp.service.QrCodeService;
@@ -35,16 +36,19 @@ public class ReservaController {
     private final ReservaService reservaService;
     private final SessaoService sessaoService;
     private final UsuarioService usuarioService;
+    private final LugaresAcessiveis lugaresAcessiveis;
     private final PixTesteService pixTesteService;
     private final QrCodeService qrCodeService;
     private final String baseUrl;
 
     public ReservaController(ReservaService reservaService, SessaoService sessaoService, UsuarioService usuarioService,
                              PixTesteService pixTesteService, QrCodeService qrCodeService,
+                             LugaresAcessiveis lugaresAcessiveis,
                              @Value("${app.base-url}") String baseUrl) {
         this.pixTesteService = pixTesteService;
         this.qrCodeService = qrCodeService;
         this.baseUrl = baseUrl;
+        this.lugaresAcessiveis = lugaresAcessiveis;
         this.reservaService = reservaService;
         this.sessaoService = sessaoService;
         this.usuarioService = usuarioService;
@@ -57,6 +61,7 @@ public class ReservaController {
     @GetMapping("/sessao/{sessaoId}")
     public String mostrarAssentos(@PathVariable Long sessaoId,
                                   @RequestParam(required = false) String assentos,
+                                  @RequestParam(defaultValue = "false") boolean acessivel,
                                   @AuthenticationPrincipal UserDetails userDetails,
                                   Model model,
                                   RedirectAttributes ra) {
@@ -74,6 +79,8 @@ public class ReservaController {
         model.addAttribute("assentosOcupados", ocupados);
         model.addAttribute("disponiveis", sessao.getCapacidade() - ocupados.size());
         model.addAttribute("escolhidos", assentos);
+        model.addAttribute("especiais", lugaresAcessiveis.daSessao(sessao));
+        model.addAttribute("acessivel", acessivel);
         return "reservas/assentos";
     }
 
@@ -81,8 +88,10 @@ public class ReservaController {
     // dele, devolve a pessoa ao mapa com a mesma escolha
     @GetMapping("/sessao/{sessaoId}/continuar")
     public String continuar(@PathVariable Long sessaoId, @RequestParam(defaultValue = "") String assentos,
+                            @RequestParam(defaultValue = "false") boolean acessivel,
                             RedirectAttributes ra) {
         ra.addAttribute("assentos", assentos);
+        if (acessivel) ra.addAttribute("acessivel", true);
         return "redirect:/reservas/sessao/" + sessaoId;
     }
 
@@ -112,10 +121,11 @@ public class ReservaController {
     public String criarReserva(
             @RequestParam Long sessaoId,
             @RequestParam String assentos,
+            @RequestParam(defaultValue = "false") boolean acessivel,
             @AuthenticationPrincipal UserDetails userDetails,
             RedirectAttributes ra) {
         try {
-            Reserva reserva = reservaService.criarReserva(sessaoId, assentos, userDetails.getUsername());
+            Reserva reserva = reservaService.criarReserva(sessaoId, assentos, userDetails.getUsername(), acessivel);
             return "redirect:/reservas/" + reserva.getId() + "/pagamento";
         } catch (RuntimeException e) {
             ra.addFlashAttribute("error", e.getMessage());

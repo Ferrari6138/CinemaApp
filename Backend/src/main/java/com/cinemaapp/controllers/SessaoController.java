@@ -1,5 +1,6 @@
 package com.cinemaapp.controllers;
 
+import com.cinemaapp.models.Audio;
 import com.cinemaapp.models.Sessao;
 import com.cinemaapp.repository.CinemaRepository;
 import com.cinemaapp.service.ExclusaoBloqueadaException;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 @Controller
 @RequestMapping("/sessoes")
@@ -40,6 +42,12 @@ public class SessaoController {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return usuarioService.findByEmail(auth.getName()).orElse(null);
     }
+
+    @ModelAttribute("salas")
+    public List<String> salas() { return Sessao.SALAS; }
+
+    @ModelAttribute("audios")
+    public Audio[] audios() { return Audio.values(); }
 
     // Se a sala já estiver ocupada, prepara o formulário com o aviso e o que foi digitado
     private boolean salaOcupada(Sessao sessao, Model model) {
@@ -73,6 +81,7 @@ public class SessaoController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm") LocalDateTime dataHora,
             @RequestParam String sala,
             @RequestParam Integer capacidade,
+            @RequestParam(required = false) Audio audio,
             Model model,
             RedirectAttributes ra) {
 
@@ -82,6 +91,7 @@ public class SessaoController {
         sessao.setDataHora(dataHora);
         sessao.setSala(sala);
         sessao.setCapacidade(capacidade);
+        sessao.setAudio(audio);
         sessao.setAtiva(true);
         if (salaOcupada(sessao, model)) return "sessoes/form";
         sessaoService.save(sessao);
@@ -110,6 +120,7 @@ public class SessaoController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm") LocalDateTime dataHora,
             @RequestParam String sala,
             @RequestParam Integer capacidade,
+            @RequestParam(required = false) Audio audio,
             Model model,
             RedirectAttributes ra) {
 
@@ -118,6 +129,7 @@ public class SessaoController {
         sessao.setDataHora(dataHora);
         sessao.setSala(sala);
         sessao.setCapacidade(capacidade);
+        sessao.setAudio(audio);
         if (salaOcupada(sessao, model)) return "sessoes/form";
         sessaoService.save(sessao);
 

@@ -49,6 +49,8 @@ const Cinema = (() => {
     const escolhidos = new Set(campo.value.split(',').filter(a => ids.includes(a) && !ocupados.has(a)));
     const preco = Number(raiz.dataset.preco), leitura = um('[data-leitura]'), verSala = um('[data-geral]');
     let cena = vazio, guardar = () => {};
+    const especiais = new Map(botoes.filter(b => b.dataset.especial).map(b => [b.dataset.seat, b.dataset.especial]));
+    const declaro = um('[data-declaro]'), marca = declaro?.querySelector('input'), nome = a => especiais.has(a) ? `${a} (${especiais.get(a)})` : a;
     const ordenar = () => [...escolhidos].sort((a, b) => a[0].localeCompare(b[0]) || a.slice(1) - b.slice(1));
 
     function mostrar() {
@@ -56,7 +58,9 @@ const Cinema = (() => {
       const lista = ordenar();
       campo.value = lista.join(',');
       guardar();
-      um('[data-escolha]').textContent = lista.length ? lista.join(', ') : 'Escolha no mapa';
+      um('[data-escolha]').textContent = lista.length ? lista.map(nome).join(', ') : 'Escolha no mapa';
+      // só pede a confirmação a quem escolheu um lugar acessível; o servidor confere de novo
+      if (declaro) { const precisa = lista.some(a => especiais.has(a)); declaro.hidden = !precisa; marca.required = precisa; marca.disabled = !precisa; }
       um('[data-total]').textContent = brl(lista.length * preco);
       um('[data-continuar]').disabled = !lista.length;
       cena.atualizar();
@@ -67,7 +71,7 @@ const Cinema = (() => {
       if (!id) { leitura.innerHTML = '<b>Sala inteira</b>Toque em uma poltrona para ver o filme dali'; return; }
       const m = Cine3D.medidas(id);
       const como = m.lado > 13 ? 'vista de lado' : m.angulo > 58 ? 'bem perto da tela' : m.angulo > 34 ? 'tela grande e de frente' : 'vista da sala toda';
-      leitura.innerHTML = `<b>Poltrona ${id}</b>${m.distancia.toFixed(0)} m da tela, ${como}`;
+      leitura.innerHTML = `<b>${especiais.has(id) ? 'Lugar' : 'Poltrona'} ${id}</b>${especiais.has(id) ? 'Para ' + especiais.get(id) + ', ' : ''}${m.distancia.toFixed(0)} m da tela, ${como}`;
     }
     function tocar(id) {
       if (ocupados.has(id)) return;
@@ -78,7 +82,7 @@ const Cinema = (() => {
     for (const b of botoes) b.addEventListener('click', () => tocar(b.dataset.seat));
     um('[data-melhores]')?.addEventListener('click', async () => {
       try { await carregarCenas(); } catch { return; }
-      const n = Number(um('[data-quantos]').value), grupo = Cine3D.melhores(ids, ocupados, n), aviso = um('[data-sem-grupo]');
+      const n = Number(um('[data-quantos]').value), grupo = Cine3D.melhores(ids.filter(a => !especiais.has(a)), ocupados, n), aviso = um('[data-sem-grupo]');
       aviso.hidden = !!grupo;
       if (!grupo) { aviso.textContent = `Não há ${n} poltronas livres lado a lado nesta sala.`; return; }
       escolhidos.clear(); grupo.forEach(g => escolhidos.add(g));
@@ -119,13 +123,13 @@ const Cinema = (() => {
       raiz.addEventListener('submit', () => sessionStorage.removeItem(chave));
     } catch { /* navegação sem armazenamento */ }
     guardar = () => { try { sessionStorage.setItem(chave, campo.value); } catch { /* idem */ } };
+    const op = {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, especiais, aoTocar: tocar};
     mostrar(); ler(null);
     const area = um('.cena');
     area.classList.add('carregando');
     try { await carregarCenas(); } catch { raiz.classList.add('sem-cena'); return; }
 
     // a sala em 3D e o desenho plano, que entra quando não há WebGL ou a placa de vídeo derruba a cena
-    const op = {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, aoTocar: tocar};
     let tres = null, plana = null, querPlana = false;
     const usar = nova => { const v = cena.vista(); cena = nova; if (v !== nova.vista()) v ? nova.sentar(v) : nova.geral(); nova.atualizar(); ler(v); };
     async function mostrarPlana() {
@@ -137,7 +141,7 @@ const Cinema = (() => {
     async function voltarAo3d() { querPlana = false; usar(tres); plana?.destruir(); plana = null; }
     if (com3d()) {
       try {
-        tres = await Cine3D.sala(area, {...op, aoPerder: mostrarPlana, aoVoltar: voltarAo3d});
+        tres = await Cine3D.sala(area, Object.assign(op, {aoPerder: mostrarPlana, aoVoltar: voltarAo3d}));
         area.classList.remove('carregando');
         if (!querPlana) usar(tres);
         pausa(um('[data-pausar]'), () => tres);

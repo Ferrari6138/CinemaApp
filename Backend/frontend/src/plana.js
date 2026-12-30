@@ -1,5 +1,5 @@
 import {THREE, COR, tela, carregarFonte} from './base.js';
-import {MEDIDAS, posicao, enquadrar, imagemDaTela} from './sala.js';
+import {MEDIDAS, posicao, enquadrar, imagemDaTela, simbolo, trechos, placa} from './sala.js';
 
 /**
  * A mesma sala desenhada em canvas comum, para aparelhos sem WebGL ou quando a placa de vídeo falha.
@@ -12,6 +12,7 @@ export async function salaPlana(alvo, op) {
   const [c, g] = tela(1, 1), camera = new THREE.PerspectiveCamera(45, 1, .05, 120);
   c.setAttribute('aria-hidden', 'true'); c.className = 'plana';
   alvo.append(c);
+  const especiais = op.especiais ?? new Map(), avisos = trechos(especiais).map(t => ({...t, arte: placa(t.tipos)}));
   let vista = null, alvos = [], marcado = false, fim = false;
 
   const ponto = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * c.width, (1 - v.y) / 2 * c.height]; };
@@ -35,12 +36,12 @@ export async function salaPlana(alvo, op) {
     c.width = l * k; c.height = a * k;
     const {pos, mira, fov} = enquadrar(vista, l / a);
     camera.position.copy(pos); camera.fov = fov; camera.aspect = l / a; camera.lookAt(mira); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    const perto = vista ? pos.z - .5 : FUNDO, nivel = z => Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU);
+    const perto = vista ? pos.z - .5 : FUNDO, chao = z => Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU);
     g.fillStyle = COR.verdeFundo; g.fillRect(0, 0, c.width, c.height);
     if (vista) face('#0a3b34', [-MEIA, 8, 0], [MEIA, 8, 0], [MEIA, 8, perto], [-MEIA, 8, perto]);
     face('#0b2621', [-MEIA, 0, 0], [MEIA, 0, 0], [MEIA, 8, 0], [-MEIA, 8, 0]);
     for (const s of [-1, 1]) {
-      face(vista ? '#0a4238' : COR.verde, [s * MEIA, 0, 0], [s * MEIA, 8, 0], [s * MEIA, 8, perto], [s * MEIA, nivel(perto), perto]);
+      face(vista ? '#0a4238' : COR.verde, [s * MEIA, 0, 0], [s * MEIA, 8, 0], [s * MEIA, 8, perto], [s * MEIA, chao(perto), perto]);
       face(COR.vermelho, [s * MEIA, .7, .1], [s * 4.35, .7, .1], [s * 4.35, 6, .1], [s * MEIA, 6, .1]);
     }
     face('#a82313', [-MEIA, 5.8, .2], [MEIA, 5.8, .2], [MEIA, 6.9, .2], [-MEIA, 6.9, .2]);
@@ -75,11 +76,22 @@ export async function salaPlana(alvo, op) {
           g.fillStyle = '#e06a4f'; g.beginPath(); g.ellipse(cx, cy + larg * .5, larg * .42, larg * .3, 0, 0, 7); g.fill();
           g.fillStyle = '#2a1a16'; g.beginPath(); g.arc(cx, cy, larg * .23, 0, 7); g.fill();
         }
-        g.fillStyle = sel ? COR.amarelo : oc ? '#2c5f55' : vista ? '#8d5468' : '#f28fa5';
-        g.beginPath(); g.roundRect(x1, t, larg, b - t, [larg * .2, larg * .2, larg * .08, larg * .08]); g.fill();
+        const tipo = especiais.get(id);
+        g.fillStyle = sel ? COR.amarelo : oc ? '#2c5f55' : vista ? '#8d5468' : tipo ? '#fffdf6' : '#f28fa5';
+        g.beginPath(); g.roundRect(x1, t, larg, b - t, tipo === 'cadeirante' ? larg * .08 : [larg * .2, larg * .2, larg * .08, larg * .08]); g.fill();
         g.strokeStyle = '#00000038'; g.lineWidth = Math.max(1, larg * .03); g.stroke();
         if (!oc) alvos.push([id, x1 / k, t / k, x2 / k, b / k]);
       }
+    }
+    // por cima de tudo, para a fila de trás não cobrir os símbolos
+    if (!vista) for (const [id, tipo] of especiais) {
+      const q = posicao(id), [cx, cy] = ponto(q.x, q.y + 1.5, q.z), l = ponto(q.x + .26, q.y + 1.5, q.z)[0] - ponto(q.x - .26, q.y + 1.5, q.z)[0];
+      g.fillStyle = COR.tinta; g.beginPath(); g.roundRect(cx - l / 2, cy - l / 2, l, l, l * .2); g.fill();
+      simbolo(g, tipo, cx - l * .4, cy - l * .4, l * .8, '#fffdf6');
+    }
+    if (!vista) for (const t of avisos) {
+      const [x1, y] = ponto(t.x - 1.15, t.y + 1.6, t.z - .5), [x2] = ponto(t.x + 1.15, t.y + 1.6, t.z - .5), l = x2 - x1;
+      g.drawImage(t.arte, x1, y - l * t.arte.height / t.arte.width, l, l * t.arte.height / t.arte.width);
     }
   }
   const pedir = () => { if (!marcado) { marcado = true; requestAnimationFrame(desenhar); } };

@@ -40,11 +40,12 @@
                 <form th:action="@{/filmes/{id}/deletar(id=${filme.id})}" method="post" data-confirma="Toque para confirmar"><button class="bt perigo mini" type="submit">Excluir filme</button></form>
             </div>
             <div th:if="${!filme.sessoes.empty}" class="rolar"><table class="cartoes">
-                <thead><tr><th scope="col">Data e hora</th><th scope="col">Cinema</th><th scope="col">Sala</th><th scope="col">Poltronas</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
+                <thead><tr><th scope="col">Data e hora</th><th scope="col">Cinema</th><th scope="col">Sala</th><th scope="col">Áudio</th><th scope="col">Poltronas</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
                 <tbody><tr th:each="s : ${filme.sessoes}">
                     <td><strong th:text="${#temporals.format(s.dataHora, 'dd/MM/yyyy HH:mm')}"></strong></td>
                     <td th:text="${s.cinema != null ? s.cinema.nome : ''}"></td>
                     <td th:text="${s.sala}"></td>
+                    <td th:text="${s.audio != null ? s.audio.nome : 'Não informado'}"></td>
                     <td th:text="${s.capacidade}"></td>
                     <td><span th:class="${s.abertaParaReserva ? 'selo ok' : 'selo fim'}" th:text="${s.abertaParaReserva ? 'Aberta' : (s.ativa ? 'Encerrada' : 'Desativada')}"></span></td>
                     <td><div class="linha">

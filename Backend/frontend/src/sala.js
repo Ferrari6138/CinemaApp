@@ -24,6 +24,36 @@ export function nota(assento) {
   return Math.max(0, 1 - Math.abs(m.angulo - 40) / 45 - m.lado / 60);
 }
 
+/** Símbolos dos lugares acessíveis em uma grade de 24 por 24, iguais aos de partes.html. */
+export const SIMBOLOS = {
+  cadeirante: 'M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 13v-2c-1.5 0-3.1-.8-4.1-1.8l-1.3-1.5c-.4-.4-.9-.7-1.5-.7-1.2 0-2.1 1-2.1 2.1V15c0 1.1.9 2 2 2h5v5h2v-5.5c0-1.1-.9-2-2-2h-3v-3.4c1.3 1 3.2 1.9 5 1.9zM12.8 18a3 3 0 1 1-3.8-3.8v-2.1a5 5 0 1 0 5.9 5.9z',
+  acompanhante: 'M8 4a3.2 3.2 0 1 1 0 6.4A3.2 3.2 0 0 1 8 4zM1.5 20c0-4.5 2.5-8 6.5-8s6.5 3.5 6.5 8zM17 6.5a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2zM16.3 20h6.2c0-4-1.9-7-5.3-7-.9 0-1.7.2-2.4.6.9 1.7 1.5 3.9 1.5 6.4z'
+};
+
+/** Um símbolo desenhado com o canto em (x, y). */
+export function simbolo(g, tipo, x, y, lado, cor) {
+  g.save(); g.translate(x, y); g.scale(lado / 24, lado / 24); g.fillStyle = cor; g.fill(new Path2D(SIMBOLOS[tipo])); g.restore();
+}
+
+/** Trechos seguidos de lugares acessíveis em cada fila: cada um ganha uma placa com símbolo e nome. */
+export function trechos(especiais) {
+  const grupos = [];
+  for (const [id, tipo] of [...especiais].sort(([a], [b]) => a[0].localeCompare(b[0]) || a.slice(1) - b.slice(1))) {
+    const g = grupos.at(-1);
+    if (g && g.fila === id[0] && +id.slice(1) === g.fim + 1) { g.fim++; g.tipos.add(tipo); g.ids.push(id); }
+    else grupos.push({fila: id[0], fim: +id.slice(1), tipos: new Set([tipo]), ids: [id]});
+  }
+  return grupos.map(g => { const p = g.ids.map(posicao); return {tipos: ['cadeirante', 'acompanhante'].filter(t => g.tipos.has(t)), x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p[0].y, z: p[0].z}; });
+}
+
+/** Placa com símbolo e nome, uma linha por tipo de lugar. */
+export function placa(tipos) {
+  const [c, g] = tela(512, 104 * tipos.length + 16);
+  g.fillStyle = '#fffdf6'; g.beginPath(); g.roundRect(0, 0, c.width, c.height, 22); g.fill();
+  tipos.forEach((t, i) => { simbolo(g, t, 18, 16 + i * 104, 88, COR.tinta); escrever(g, t[0].toUpperCase() + t.slice(1), 122, 84 + i * 104, 374, 74, COR.tinta, 'left'); });
+  return c;
+}
+
 /** As n poltronas vizinhas livres com a melhor vista, sem separar o grupo pelo corredor. */
 export function melhores(todos, ocupados, n) {
   let melhor = null, pontos = -1;
@@ -63,6 +93,17 @@ function geometriaPoltrona() {
     caixa(.52, .74, .14, 0, .8, .29, .16),
     caixa(.07, .1, .5, -.29, .64, .02), caixa(.07, .1, .5, .29, .64, .02),
     new THREE.BoxGeometry(.12, .4, .3).toNonIndexed().translate(0, .2, .05)
+  ]);
+}
+
+function geometriaCadeira() {
+  const parte = g => { const n = g.index ? g.toNonIndexed() : g; return n; };
+  return mergeGeometries([
+    ...[-.27, .27].map(x => parte(new THREE.TorusGeometry(.29, .025, 4, 16).rotateY(Math.PI / 2).translate(x, .3, .1))),
+    parte(new THREE.BoxGeometry(.44, .07, .44).translate(0, .46, 0)),
+    parte(new THREE.BoxGeometry(.44, .46, .05).translate(0, .72, .24)),
+    parte(new THREE.BoxGeometry(.4, .04, .14).translate(0, .12, -.36)),
+    ...[-.2, .2].map(x => parte(new THREE.BoxGeometry(.03, .34, .03).translate(x, .28, -.28)))
   ]);
 }
 
@@ -130,7 +171,7 @@ export async function imagemDaTela(filme) {
 
 /**
  * Sala de cinema em escala.
- * op: {filme, assentos: [ids], ocupados: Set, escolhidos: Set, aoTocar(id), aoMudarVista(id|null)}
+ * op: {filme, assentos: [ids], ocupados: Set, escolhidos: Set, especiais: Map(id, tipo), aoTocar(id), aoMudarVista(id|null)}
  */
 export async function sala(alvo, op) {
   await carregarFonte();
@@ -213,7 +254,12 @@ export async function sala(alvo, op) {
   cena.add(claridade);
 
   // poltronas e público
-  const ids = op.assentos, poltronas = new THREE.InstancedMesh(geometriaPoltrona(), material('#ffffff', .72, {relevo: tecido, forca: .5}), ids.length);
+  const especiais = op.especiais ?? new Map();
+  const ids = op.assentos, comPoltrona = ids.filter(id => especiais.get(id) !== 'cadeirante'), comVaga = ids.filter(id => especiais.get(id) === 'cadeirante');
+  const poltronas = new THREE.InstancedMesh(geometriaPoltrona(), material('#ffffff', .72, {relevo: tecido, forca: .5}), comPoltrona.length);
+  // no lugar do cadeirante não há poltrona: há uma vaga marcada no piso e, quando alguém vai para ela, uma cadeira de rodas
+  const vagas = new THREE.InstancedMesh(new RoundedBoxGeometry(.58, .06, 1, 1, .02).translate(0, .03, .02), material('#ffffff', .8), comVaga.length);
+  const rodas = new THREE.InstancedMesh(geometriaCadeira(), material('#ffffff', .5, {metal: .2}), comVaga.length);
   const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6), material('#ffffff', .9), ids.length);
   const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 2, 8).rotateZ(Math.PI / 2), material('#ffffff', .9), ids.length);
   const cor = new THREE.Color(), oculto = new THREE.Matrix4().makeScale(0, 0, 0), altura = ids.map(() => 0);
@@ -222,17 +268,34 @@ export async function sala(alvo, op) {
   function pintar() {
     ids.forEach((id, i) => {
       const q = posicao(id), oc = op.ocupados.has(id), sel = op.escolhidos.has(id);
-      m4.makeTranslation(q.x, q.y + altura[i], q.z); poltronas.setMatrixAt(i, m4);
-      poltronas.setColorAt(i, cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : '#f28fa5'));
+      const tipo = especiais.get(id), k = comVaga.indexOf(id);
+      cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : tipo ? '#fffdf6' : '#f28fa5');
+      if (k < 0) { const n = comPoltrona.indexOf(id); poltronas.setMatrixAt(n, m4.makeTranslation(q.x, q.y + altura[i], q.z)); poltronas.setColorAt(n, cor); }
+      else {
+        vagas.setMatrixAt(k, m4.makeTranslation(q.x, q.y, q.z)); vagas.setColorAt(k, cor);
+        rodas.setMatrixAt(k, oc || sel ? m4.makeTranslation(q.x, q.y + .06, q.z) : oculto); rodas.setColorAt(k, cor);
+      }
       const gente = oc && id !== vista;
       cabecas.setMatrixAt(i, gente ? m4.makeTranslation(q.x + ((i * 7) % 5 - 2) * .012, q.y + 1.26, q.z + .06) : oculto);
       ombros.setMatrixAt(i, gente ? m4.makeTranslation(q.x, q.y + .96, q.z + .08) : oculto);
       cabecas.setColorAt(i, cor.set(cabelos[(i * 3) % 5])); ombros.setColorAt(i, cor.set(roupas[(i * 7) % 5]));
     });
-    for (const o of [poltronas, cabecas, ombros]) { o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }
-    poltronas.computeBoundingSphere(); p.sujo = true;
+    for (const p of placas) p.visible = !vista;
+    for (const o of [poltronas, vagas, rodas, cabecas, ombros]) { if (!o.count) continue; o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }
+    poltronas.computeBoundingSphere(); vagas.computeBoundingSphere(); p.sujo = true;
   }
-  cena.add(poltronas, cabecas, ombros); pintar();
+  // símbolo sobre cada lugar acessível e uma placa com o nome; somem para quem está sentado, para não tapar a tela
+  const placas = [], por = (c, larg, x, y, z) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: textura(c), depthWrite: false}));
+    s.scale.set(larg, larg * c.height / c.width, 1); s.position.set(x, y, z); placas.push(s); cena.add(s);
+  };
+  for (const [id, tipo] of especiais) {
+    const [c, g] = tela(96, 96), q = posicao(id);
+    g.fillStyle = COR.tinta; g.beginPath(); g.roundRect(0, 0, 96, 96, 20); g.fill(); simbolo(g, tipo, 10, 10, 76, '#fffdf6');
+    por(c, .5, q.x, q.y + 1.4, q.z);
+  }
+  for (const t of trechos(especiais)) por(placa(t.tipos), 2.3, t.x, t.y + (t.tipos.length > 1 ? 2.25 : 2), t.z - .5);
+  cena.add(poltronas, vagas, rodas, cabecas, ombros); pintar();
 
   // luz da sala, luz que volta da tela e feixe do projetor
   const ambiente = new THREE.HemisphereLight('#ffe7d6', '#0c4a40', 2.4); cena.add(ambiente);
@@ -305,8 +368,8 @@ export async function sala(alvo, op) {
     const c = el.getBoundingClientRect();
     rato.set((e.clientX - c.left) / c.width * 2 - 1, 1 - (e.clientY - c.top) / c.height * 2);
     raio.setFromCamera(rato, camera);
-    const achou = raio.intersectObject(poltronas)[0];
-    return achou && ids[achou.instanceId];
+    const achou = raio.intersectObjects([poltronas, vagas])[0];
+    return achou && (achou.object === vagas ? comVaga : comPoltrona)[achou.instanceId];
   };
   el.addEventListener('pointerdown', e => { if (!e.isPrimary) return; toque = {x: e.clientX, y: e.clientY, andou: 0}; });
   el.addEventListener('pointermove', e => {

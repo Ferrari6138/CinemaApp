@@ -19,6 +19,9 @@ public class TmdbMovieSummary {
     @JsonProperty("release_date")
     private String releaseDate;
 
+    @JsonProperty("original_language")
+    private String originalLanguage;
+
     @JsonProperty("genre_ids")
     private List<Integer> genreIds;
 
@@ -39,6 +42,9 @@ public class TmdbMovieSummary {
 
     public String getReleaseDate() { return releaseDate; }
     public void setReleaseDate(String releaseDate) { this.releaseDate = releaseDate; }
+
+    public String getOriginalLanguage() { return originalLanguage; }
+    public void setOriginalLanguage(String originalLanguage) { this.originalLanguage = originalLanguage; }
 
     public List<Integer> getGenreIds() { return genreIds; }
     public void setGenreIds(List<Integer> genreIds) { this.genreIds = genreIds; }

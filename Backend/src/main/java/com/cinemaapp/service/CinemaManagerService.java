@@ -1,5 +1,6 @@
 package com.cinemaapp.service;
 
+import com.cinemaapp.models.Audio;
 import com.cinemaapp.models.Cinema;
 import com.cinemaapp.models.Filme;
 import com.cinemaapp.models.Genero;
@@ -109,6 +110,7 @@ public class CinemaManagerService {
             filme.setAno(extrairAno(resumo.getReleaseDate()));
             filme.setPreco(precoPadrao);
             filme.setEmCartaz(true);
+            filme.setIdiomaOriginal(resumo.getOriginalLanguage());
             if (resumo.getPosterPath() != null && !resumo.getPosterPath().isBlank()) {
                 filme.setImagem("https://image.tmdb.org/t/p/w500" + resumo.getPosterPath());
             }
@@ -216,6 +218,7 @@ public class CinemaManagerService {
                             sessao.setSala(sala);
                             sessao.setCapacidade(capacidadePadrao);
                             sessao.setAtiva(true);
+                            sessao.setAudio(audioDaVez(filme, futuras + criadas));
                             if (sessaoService.buscarConflito(sessao).isPresent()) {
                                 continue; // sala já ocupada durante essa exibição, nesse cinema
                             }
@@ -229,6 +232,12 @@ public class CinemaManagerService {
             }
         }
         return totalCriadas;
+    }
+
+    // Filme em português passa com o áudio original; os outros alternam dublado e legendado
+    private static Audio audioDaVez(Filme filme, int posicao) {
+        if ("pt".equals(filme.getIdiomaOriginal())) return Audio.ORIGINAL;
+        return posicao % 2 == 0 ? Audio.DUBLADO : Audio.LEGENDADO;
     }
 
     private List<Genero> mapearGeneros(List<TmdbMovieDetails.TmdbGenre> generosTmdb) {

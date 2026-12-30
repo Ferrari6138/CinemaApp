@@ -44,6 +44,9 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
     List<Sessao> findAtivasNaSala(@Param("cinemaId") Long cinemaId, @Param("sala") String sala,
                                   @Param("de") LocalDateTime de, @Param("ate") LocalDateTime ate);
 
+    @Query("SELECT DISTINCT s.sala FROM Sessao s WHERE s.cinema.id = :cinemaId")
+    List<String> findSalas(@Param("cinemaId") Long cinemaId);
+
     // backfill: sessões antigas criadas antes do campo cinema existir
     List<Sessao> findByCinemaIsNull();
 }

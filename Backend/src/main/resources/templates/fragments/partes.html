@@ -17,12 +17,24 @@
     <span th:if="${c == null}">Classificação não informada</span>
 </th:block>
 
-<a th:fragment="canhoto(s)" class="canhoto" th:href="@{/reservas/sessao/{id}(id=${s.id})}"><b th:text="${s.hora}">14:00</b><span><th:block th:text="${s.diaCurto}">qui 31/12</th:block><br><th:block th:text="${s.sala}">Sala 1</th:block></span></a>
+<a th:fragment="canhoto(s)" class="canhoto" th:href="@{/reservas/sessao/{id}(id=${s.id})}"><b th:text="${s.hora}">14:00</b><span><th:block th:text="${s.diaCurto}">qui 31/12</th:block><br><th:block th:text="${s.sala}">Sala 1</th:block></span><em th:if="${s.audio != null}" th:text="${s.audio.nome}">Dublado</em></a>
+
+<th:block th:fragment="lugar(a, n)" th:with="ocupado=${assentosOcupados.contains(a)}, tipo=${especiais.get(a)}">
+    <button th:if="${assentosDaSala.contains(a)}" type="button" class="lugar" aria-pressed="false" th:disabled="${ocupado}"
+            th:attr="data-seat=${a}, data-especial=${tipo}, aria-label=${(tipo == null ? 'Poltrona ' + a : 'Lugar ' + a + ', para ' + tipo) + (ocupado ? ', ocupado' : '')}"><svg th:if="${tipo != null}" viewBox="0 0 24 24" aria-hidden="true"><use th:attr="href=${'#i-' + tipo}"/></svg><span th:text="${n}">1</span></button>
+    <span th:unless="${assentosDaSala.contains(a)}"></span>
+</th:block>
+
+<svg th:fragment="icones" hidden>
+    <symbol id="i-cadeirante" viewBox="0 0 24 24"><path d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 13v-2c-1.5 0-3.1-.8-4.1-1.8l-1.3-1.5c-.4-.4-.9-.7-1.5-.7-1.2 0-2.1 1-2.1 2.1V15c0 1.1.9 2 2 2h5v5h2v-5.5c0-1.1-.9-2-2-2h-3v-3.4c1.3 1 3.2 1.9 5 1.9zM12.8 18a3 3 0 1 1-3.8-3.8v-2.1a5 5 0 1 0 5.9 5.9z"/></symbol>
+    <symbol id="i-acompanhante" viewBox="0 0 24 24"><path d="M8 4a3.2 3.2 0 1 1 0 6.4A3.2 3.2 0 0 1 8 4zM1.5 20c0-4.5 2.5-8 6.5-8s6.5 3.5 6.5 8zM17 6.5a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2zM16.3 20h6.2c0-4-1.9-7-5.3-7-.9 0-1.7.2-2.4.6.9 1.7 1.5 3.9 1.5 6.4z"/></symbol>
+</svg>
 
 <dl th:fragment="fatos(r)" class="fatos">
     <div><dt>Dia</dt><dd th:text="${r.sessao.diaCurto}"></dd></div>
     <div><dt>Horário</dt><dd th:text="${r.sessao.hora}"></dd></div>
     <div><dt>Sala</dt><dd th:text="${r.sessao.sala}"></dd></div>
+    <div><dt>Áudio</dt><dd th:text="${r.sessao.audio != null ? r.sessao.audio.nome : 'Não informado'}"></dd></div>
     <div><dt>Poltronas</dt><dd th:text="${r.poltronas}"></dd></div>
 </dl>
 </body>

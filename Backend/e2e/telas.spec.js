@@ -75,7 +75,7 @@ test('telas abertas cabem e têm alvos de toque', async ({page}) => {
 
 test('telas da administração cabem e têm alvos de toque', async ({page}) => {
   await entrar(page, 'admin@cinema.com', 'Admin123');
-  for (const url of ['/admin/dashboard', '/admin/filmes', '/admin/usuarios?busca=cinema.com', '/admin/cinemas', '/admin/cinemas/novo', '/filmes/1', '/filmes/editar/1', '/sessoes/nova/1', '/admin/reservas', '/ingressos', '/usuarios/perfil', '/usuarios/configuracoes']) await conferir(page, url);
+  for (const url of ['/admin/dashboard', '/admin/filmes', '/admin/usuarios?busca=cinema.com', '/admin/cinemas', '/admin/cinemas/novo', '/admin/cinemas/1/lugares', '/filmes/1', '/filmes/editar/1', '/sessoes/nova/1', '/admin/reservas', '/ingressos', '/usuarios/perfil', '/usuarios/configuracoes']) await conferir(page, url);
 });
 
 test('sala: divisão da tela, poltronas ao alcance do dedo e rolagem', async ({page}) => {
@@ -137,6 +137,43 @@ test('fachada: botões não cobrem o letreiro e os cartazes podem ser vistos', a
   const f = await page.locator('.fachada').boundingBox(), b = await page.locator('.fachada .bt').first().boundingBox();
   expect(b.y, 'botões na faixa de baixo').toBeGreaterThan(f.y + f.height * .6);
   await expect(page.locator('.dica-arrasto')).toBeVisible({visible: f.width / f.height < 1.25});
+});
+
+test('lugar acessível: símbolo, nome e confirmação antes de reservar', async ({page}) => {
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  const lugar = page.locator('.lugar[data-especial=cadeirante]').first(), declaro = page.locator('[data-declaro]');
+  await expect(lugar).toHaveAttribute('aria-label', /para cadeirante/);
+  await expect(lugar.locator('svg')).toBeVisible();
+  await expect(page.locator('.legenda')).toContainText('Cadeirante');
+  await expect(declaro).toBeHidden();
+  await lugar.focus(); await page.keyboard.press('Enter');
+  await expect(declaro).toBeVisible();
+  await expect(page.locator('[data-escolha]')).toContainText('(cadeirante)');
+  await semSobra(page, 'confirmação'); await toques(page, 'confirmação');
+  await page.click('[data-continuar]');
+  await expect(page).toHaveURL(/reservas\/sessao\/1$/); // sem marcar, o formulário não segue
+  await declaro.locator('input').check();
+  await page.click('[data-continuar]');
+  await expect(page).toHaveURL(/auth\/login/);
+});
+
+test('sala em 3D fica abaixo de 80 mil triângulos por quadro', async ({page}) => {
+  await page.addInitScript(() => {
+    let soma = 0; window.quadros = [];
+    for (const [f, n, vezes] of [['drawArrays', 2], ['drawElements', 1], ['drawArraysInstanced', 2, 3], ['drawElementsInstanced', 1, 4]]) {
+      const original = WebGL2RenderingContext.prototype[f];
+      WebGL2RenderingContext.prototype[f] = function (...a) { if (a[0] === 4) soma += a[n] / 3 * (vezes ? a[vezes] : 1); return original.apply(this, a); };
+    }
+    const quadro = () => { if (soma) quadros.push(soma); soma = 0; requestAnimationFrame(quadro); }; requestAnimationFrame(quadro);
+  });
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  await page.locator('.lugar[data-especial=cadeirante]').first().click();
+  await page.waitForTimeout(1500);
+  // a mediana: ao abrir, dois desenhos podem cair no mesmo intervalo
+  const n = await page.evaluate(() => quadros.sort((a, b) => a - b)[quadros.length >> 1]);
+  expect(n).toBeGreaterThan(20_000); expect(n).toBeLessThan(80_000);
 });
 
 for (const webgl of [true, false]) {
