@@ -11,7 +11,9 @@ export const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)')
 export function temWebGL() {
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    const gl = c.getContext('webgl2'); // o three.js atual só usa WebGL 2
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); // o navegador limita quantos podem ficar abertos
+    return !!gl;
   } catch { return false; }
 }
 
@@ -66,14 +68,37 @@ export function cartaz(filme, l = 400, a = 600) {
   });
 }
 
+/**
+ * Baixa a resolução quando a cena fica lenta. Se baixar não ajudar (um celular em economia de
+ * energia fica preso em 30 quadros por segundo, por exemplo), devolve a nitidez e para de mexer.
+ */
+function ritmo(r, medir) {
+  const QUADROS = 40, LENTO = 1000 / 40;
+  let n = 0, soma = 0, antesDeBaixar = 0, resolvido = false;
+  return {
+    zerar() { n = soma = 0; },
+    quadro(ms) {
+      if (resolvido || ms > 1000) return;
+      soma += ms;
+      if (++n < QUADROS && soma < 3000) return;
+      const media = soma / n, atual = r.getPixelRatio(); n = soma = 0;
+      if (antesDeBaixar && media > antesDeBaixar * .9) { r.setPixelRatio(Math.min(atual / .75, devicePixelRatio, 2)); resolvido = true; medir(); return; }
+      antesDeBaixar = 0;
+      if (media <= LENTO) return;
+      if (atual <= .75) { resolvido = true; return; }
+      antesDeBaixar = media; r.setPixelRatio(Math.max(.75, atual * .75)); medir();
+    }
+  };
+}
+
 /** Renderizador, câmera e laço de animação que só trabalha quando a cena está visível. */
-export function palco(alvo, fov) {
+export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
   const r = new THREE.WebGLRenderer({antialias: true, powerPreference: 'low-power'});
   r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
   r.domElement.setAttribute('aria-hidden', 'true'); // tudo o que a cena faz também existe em HTML
   alvo.append(r.domElement);
   const cena = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, 1, .05, 120);
-  const p = {r, cena, camera, aoRedimensionar: null, aoQuadro: null, visivel: true, sujo: true, fim: false};
+  const p = {r, cena, camera, aoRedimensionar: null, aoQuadro: null, visivel: true, sujo: true, fim: false, perdido: false};
   const medir = () => {
     const l = alvo.clientWidth, a = alvo.clientHeight;
     if (!l || !a) return;
@@ -83,15 +108,19 @@ export function palco(alvo, fov) {
   p.medir = medir;
   const ro = new ResizeObserver(medir); ro.observe(alvo);
   const io = new IntersectionObserver(e => { p.visivel = e.at(-1).isIntersecting; p.sujo = true; }); io.observe(alvo);
-  let antes = 0;
+  // a placa de vídeo pode derrubar a cena (aba em segundo plano, memória cheia); o three.js a refaz quando ela volta
+  r.domElement.addEventListener('webglcontextlost', e => { if (p.fim) return; e.preventDefault(); p.perdido = true; r.domElement.hidden = true; aoPerder?.(); });
+  r.domElement.addEventListener('webglcontextrestored', () => { if (p.fim) return; p.perdido = false; r.domElement.hidden = false; r.shadowMap.needsUpdate = true; medir(); aoVoltar?.(); });
+  const passo = ritmo(r, medir);
+  let antes = 0, seguidos = false;
   const quadro = t => {
     if (p.fim) return;
     if (!alvo.isConnected) return p.destruir();
     requestAnimationFrame(quadro);
-    if (!p.visivel || document.hidden) return;
-    const dt = Math.min(.05, (t - antes) / 1000); antes = t;
+    if (!p.visivel || document.hidden || p.perdido) { seguidos = false; passo.zerar(); return; }
+    const ms = t - antes, dt = Math.min(.05, ms / 1000); antes = t;
     const mexeu = p.aoQuadro?.(t / 1000, dt);
-    if (mexeu || p.sujo) { p.sujo = false; r.render(cena, camera); }
+    if (mexeu || p.sujo) { p.sujo = false; r.render(cena, camera); if (seguidos) passo.quadro(ms); seguidos = true; } else seguidos = false;
   };
   p.iniciar = () => { medir(); requestAnimationFrame(quadro); };
   p.destruir = () => {

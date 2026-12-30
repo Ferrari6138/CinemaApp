@@ -3,7 +3,8 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Medidas em metros. A primeira fila fica a 6 m da tela e cada fila sobe 34 cm.
-const TELA = {l: 8.6, a: 3.65, y: 3.35}, FILA = 1.2, PRIMEIRA = 6, DEGRAU = .34, POLTRONA = .62, CORREDOR = 1.1, OLHOS = 1.2;
+const TELA = {l: 8.6, a: 3.65, y: 3.35}, FILA = 1.2, PRIMEIRA = 6, DEGRAU = .34, POLTRONA = .62, CORREDOR = 1.1, OLHOS = 1.2, MEIA = 5.6, FUNDO = PRIMEIRA + 9 * FILA + 2.2;
+export const MEDIDAS = {TELA, FILA, PRIMEIRA, DEGRAU, MEIA, FUNDO};
 
 export function posicao(assento) {
   const fila = assento.charCodeAt(0) - 65, col = +assento.slice(1);
@@ -36,13 +37,32 @@ export function melhores(todos, ocupados, n) {
   return melhor;
 }
 
+const CENTRO = new THREE.Vector3(0, 1.6, 9.2), CIMA = new THREE.Vector3(0, 1, 0);
+
+/** Onde fica a câmera: atrás e acima da sala, ou nos olhos de quem senta na poltrona. */
+export function enquadrar(vista, aspecto, {giro = 0, inclina = .7, olharX = 0, olharY = 0} = {}) {
+  const pos = new THREE.Vector3(), mira = new THREE.Vector3();
+  if (!vista) {
+    const d = 14.6 * Math.max(1, 1.12 / aspecto);
+    pos.set(Math.sin(giro) * Math.cos(inclina) * d, Math.sin(inclina) * d, Math.cos(giro) * Math.cos(inclina) * d).add(CENTRO);
+    return {pos, mira: mira.copy(CENTRO), fov: 45};
+  }
+  const q = posicao(vista);
+  pos.set(q.x, q.y + OLHOS, q.z + .02); mira.set(0, TELA.y, 0).sub(pos).applyAxisAngle(CIMA, olharX);
+  mira.y += olharY * mira.length(); mira.add(pos);
+  // o campo de visão é o de quem está sentado; em telas estreitas, abre até caber a tela do cinema
+  const v = 2 * Math.atan(Math.tan(37 * Math.PI / 180) / aspecto) * 180 / Math.PI;
+  return {pos, mira, fov: Math.min(86, Math.max(50, v))};
+}
+
+// São até 100 poltronas por quadro: cada uma usa 444 triângulos, com quina chanfrada e brilho suave
 function geometriaPoltrona() {
-  const caixa = (l, a, p, x, y, z, giro = 0) => new RoundedBoxGeometry(l, a, p, 2, .05).rotateX(giro).translate(x, y, z);
+  const caixa = (l, a, p, x, y, z, giro = 0) => new RoundedBoxGeometry(l, a, p, 1, .05).rotateX(giro).translate(x, y, z);
   return mergeGeometries([
     caixa(.5, .16, .5, 0, .46, 0),
     caixa(.52, .74, .14, 0, .8, .29, .16),
     caixa(.07, .1, .5, -.29, .64, .02), caixa(.07, .1, .5, .29, .64, .02),
-    caixa(.12, .4, .3, 0, .2, .05)
+    new THREE.BoxGeometry(.12, .4, .3).toNonIndexed().translate(0, .2, .05)
   ]);
 }
 
@@ -53,7 +73,7 @@ function cortina(l, a, cor) {
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: cor}));
 }
 
-async function imagemDaTela(filme) {
+export async function imagemDaTela(filme) {
   const [c, g] = tela(1024, 435);
   const arte = await cartaz(filme);
   g.filter = 'blur(22px) saturate(1.3)'; g.drawImage(arte, -40, -500, 1104, 1500); g.filter = 'none';
@@ -78,12 +98,12 @@ async function imagemDaTela(filme) {
 export async function sala(alvo, op) {
   await carregarFonte();
   const [img, luzTela] = await imagemDaTela(op.filme);
-  const p = palco(alvo, 45), {cena, camera} = p, parado = semMovimento();
+  const p = palco(alvo, 45, op), {cena, camera} = p, parado = semMovimento();
   cena.background = new THREE.Color(COR.verdeFundo);
 
   const lambert = (cor, extra) => new THREE.MeshLambertMaterial({color: cor, ...extra});
   const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); cena.add(o); return o; };
-  const fundoZ = PRIMEIRA + 9 * FILA + 2.2, meia = 5.6;
+  const fundoZ = FUNDO, meia = MEIA;
 
   // tela e parede da frente
   const mapa = textura(img);
@@ -126,8 +146,8 @@ export async function sala(alvo, op) {
 
   // poltronas e público
   const ids = op.assentos, poltronas = new THREE.InstancedMesh(geometriaPoltrona(), new THREE.MeshLambertMaterial(), ids.length);
-  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 12, 10), new THREE.MeshLambertMaterial(), ids.length);
-  const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 3, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial(), ids.length);
+  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6), new THREE.MeshLambertMaterial(), ids.length);
+  const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 2, 8).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial(), ids.length);
   const cor = new THREE.Color(), oculto = new THREE.Matrix4().makeScale(0, 0, 0), altura = ids.map(() => 0);
   const roupas = ['#e06a4f', '#3f8fa8', '#e8b84a', '#8d5a8f', '#dfe3d8'], cabelos = ['#2a1a16', '#4a2c1c', '#1a1a1e', '#7a5232', '#b98a52'];
   let vista = null, pausado = false;
@@ -155,22 +175,14 @@ export async function sala(alvo, op) {
   const feixe = new THREE.Mesh(feixeG, new THREE.MeshBasicMaterial({color: luzTela, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false})); cena.add(feixe);
 
   // câmera: visão geral que gira ao arrastar, ou sentada em uma poltrona
-  let giro = 0, inclina = .7, olharX = 0, olharY = 0, voo = null, escuro = 0, recuo = 1;
-  const pos = new THREE.Vector3(), mira = new THREE.Vector3(), centro = new THREE.Vector3(0, 1.6, 9.2);
+  let giro = 0, inclina = .7, olharX = 0, olharY = 0, voo = null, escuro = 0;
+  const pos = new THREE.Vector3(), mira = new THREE.Vector3();
   function destino(aspecto) {
-    if (vista) {
-      const q = posicao(vista);
-      pos.set(q.x, q.y + OLHOS, q.z + .02); mira.set(0, TELA.y, 0).sub(pos);
-      mira.applyAxisAngle(new THREE.Vector3(0, 1, 0), olharX); mira.y += olharY * mira.length(); mira.add(pos);
-      // o campo de visão é o de quem está sentado; em telas estreitas, abre até caber a tela do cinema
-      const v = 2 * Math.atan(Math.tan(37 * Math.PI / 180) / aspecto) * 180 / Math.PI;
-      return Math.min(86, Math.max(50, v));
-    }
-    const d = 14.6 * recuo;
-    pos.set(Math.sin(giro) * Math.cos(inclina) * d, Math.sin(inclina) * d, Math.cos(giro) * Math.cos(inclina) * d).add(centro); mira.copy(centro);
-    return 45;
+    const q = enquadrar(vista, aspecto, {giro, inclina, olharX, olharY});
+    pos.copy(q.pos); mira.copy(q.mira);
+    return q.fov;
   }
-  p.aoRedimensionar = asp => { recuo = Math.max(1, 1.12 / asp); camera.fov = destino(asp); camera.position.copy(pos); camera.lookAt(mira); };
+  p.aoRedimensionar = asp => { camera.fov = destino(asp); camera.position.copy(pos); camera.lookAt(mira); };
   const miraAtual = new THREE.Vector3();
   function voar() {
     olharX = olharY = 0;
@@ -178,7 +190,7 @@ export async function sala(alvo, op) {
     if (parado) voo.k = 1;
     p.sujo = true;
   }
-  miraAtual.copy(centro);
+  miraAtual.copy(CENTRO);
 
   p.aoQuadro = (t, dt) => {
     let mexeu = false;

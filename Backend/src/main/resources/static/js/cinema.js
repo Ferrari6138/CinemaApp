@@ -20,7 +20,8 @@ const Cinema = (() => {
     const filmes = JSON.parse(raiz.dataset.filmes || '[]');
     let cena = vazio;
     try {
-      cena = await Cine3D.fachada(raiz.querySelector('.cena'), {filmes, aoAbrir: id => { location.href = filmes.find(f => f.id === id).href; }});
+      cena = await Cine3D.fachada(raiz.querySelector('.cena'), {filmes, aoAbrir: id => { location.href = filmes.find(f => f.id === id).href; },
+        aoPerder: () => raiz.classList.remove('com-3d'), aoVoltar: () => raiz.classList.add('com-3d')});
       raiz.classList.add('com-3d');
     } catch (e) { console.warn('Fachada 3D indisponível', e); return; }
     raiz.querySelector('[data-entrar]')?.addEventListener('click', e => {
@@ -71,11 +72,27 @@ const Cinema = (() => {
     });
     verSala.addEventListener('click', () => { cena.geral(); ler(null); });
     mostrar(); ler(null);
-    if (!com3d()) return;
-    try {
-      cena = await Cine3D.sala(um('.cena'), {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, aoTocar: tocar});
-      pausa(um('[data-pausar]'), () => cena); ler(null);
-    } catch (e) { console.warn('Sala 3D indisponível', e); }
+    if (!window.Cine3D) { raiz.classList.add('sem-cena'); return; }
+
+    // a sala em 3D e o desenho plano, que entra quando não há WebGL ou a placa de vídeo derruba a cena
+    const op = {filme: {id: raiz.dataset.filme, titulo: raiz.dataset.titulo, imagem: raiz.dataset.imagem}, assentos: ids, ocupados, escolhidos, aoTocar: tocar};
+    let tres = null, plana = null, querPlana = false;
+    const usar = nova => { const v = cena.vista(); cena = nova; if (v !== nova.vista()) v ? nova.sentar(v) : nova.geral(); nova.atualizar(); ler(v); };
+    async function mostrarPlana() {
+      querPlana = true;
+      plana ??= await Cine3D.salaPlana(um('.cena'), op);
+      if (querPlana) usar(plana);
+    }
+    async function voltarAo3d() { querPlana = false; usar(tres); plana?.destruir(); plana = null; }
+    if (com3d()) {
+      try {
+        tres = await Cine3D.sala(um('.cena'), {...op, aoPerder: mostrarPlana, aoVoltar: voltarAo3d});
+        if (!querPlana) usar(tres);
+        pausa(um('[data-pausar]'), () => tres);
+        return;
+      } catch (e) { console.warn('Sala 3D indisponível', e); }
+    }
+    await mostrarPlana();
   }
 
   function inclinar(el) {
