@@ -3,6 +3,7 @@ package com.cinemaapp.controllers;
 import com.cinemaapp.models.Reserva;
 import com.cinemaapp.models.Sessao;
 import com.cinemaapp.models.Usuario;
+import com.cinemaapp.service.MapaAssentos;
 import com.cinemaapp.service.ReservaService;
 import com.cinemaapp.service.SessaoService;
 import com.cinemaapp.service.UsuarioService;
@@ -35,10 +36,16 @@ public class ReservaController {
     @GetMapping("/sessao/{sessaoId}")
     public String mostrarAssentos(@PathVariable Long sessaoId,
                                   @AuthenticationPrincipal UserDetails userDetails,
-                                  Model model) {
+                                  Model model,
+                                  RedirectAttributes ra) {
         Sessao sessao = sessaoService.findById(sessaoId).orElseThrow();
+        if (!sessao.isAbertaParaReserva()) {
+            ra.addFlashAttribute("error", "Esta sessão não está mais disponível para reservas.");
+            return "redirect:/filmes/" + sessao.getFilme().getId();
+        }
         model.addAttribute("user", getUser(userDetails.getUsername()));
         model.addAttribute("sessao", sessao);
+        model.addAttribute("assentosDaSala", MapaAssentos.daSala(sessao.getCapacidade()));
         model.addAttribute("assentosOcupados", sessaoService.getAssentosOcupados(sessaoId));
         model.addAttribute("disponiveis", sessaoService.getAssentosDisponiveis(sessaoId));
         return "reservas/assentos";

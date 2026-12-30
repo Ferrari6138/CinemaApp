@@ -6,7 +6,10 @@ import com.cinemaapp.service.UsuarioService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mail.MailException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,6 +17,7 @@ import org.springframework.security.web.authentication.logout.SecurityContextLog
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -23,6 +27,8 @@ import java.util.Optional;
 @RequestMapping("/auth")
 public class AuthController {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+
     private final UsuarioService usuarioService;
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetService passwordResetService;
@@ -31,6 +37,13 @@ public class AuthController {
         this.usuarioService = usuarioService;
         this.passwordResetService = passwordResetService;
         this.passwordEncoder = passwordEncoder;
+    }
+
+    // Só os campos do formulário podem vir da requisição. Sem isto, um POST com "role" ou
+    // "id" criaria um administrador ou sobrescreveria a conta de outro usuário.
+    @InitBinder("usuario")
+    public void initBinder(WebDataBinder binder) {
+        binder.setAllowedFields("nome", "email", "senha");
     }
 
     // Exibe o formulário de login
@@ -96,10 +109,8 @@ public class AuthController {
             String senhaCriptografada = passwordEncoder.encode(usuario.getSenha());
             usuario.setSenha(senhaCriptografada);
 
-            // Define a role padrão se não estiver definida
-            if (usuario.getRole() == null || usuario.getRole().isEmpty()) {
-                usuario.setRole("USER");
-            }
+            // Cadastro público sempre cria usuário comum
+            usuario.setRole("USER");
 
             usuarioService.save(usuario);
 
@@ -140,8 +151,14 @@ public class AuthController {
     public String forgotPassword(@RequestParam("email") String email, RedirectAttributes redirectAttributes) {
         Optional<Usuario> usuario = usuarioService.findByEmail(email);
         if (usuario.isPresent()) {
-            passwordResetService.sendResetLink(usuario.get());
-            redirectAttributes.addFlashAttribute("message", "E-mail de recuperação enviado!");
+            try {
+                passwordResetService.sendResetLink(usuario.get());
+                redirectAttributes.addFlashAttribute("message", "E-mail de recuperação enviado!");
+            } catch (MailException e) {
+                log.error("Falha ao enviar o e-mail de recuperação de senha", e);
+                redirectAttributes.addFlashAttribute("error",
+                        "Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.");
+            }
         } else {
             redirectAttributes.addFlashAttribute("error", "E-mail não encontrado.");
         }

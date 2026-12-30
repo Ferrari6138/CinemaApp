@@ -1,7 +1,9 @@
 package com.cinemaapp.repository;
 
 import com.cinemaapp.models.Sessao;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
@@ -12,6 +14,12 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
 
     @Query("SELECT s FROM Sessao s JOIN FETCH s.filme LEFT JOIN FETCH s.cinema WHERE s.id = :id")
     Optional<Sessao> findByIdWithFilme(@Param("id") Long id);
+
+    // Trava a linha da sessão até o fim da transação, para que duas reservas da mesma
+    // sessão sejam processadas uma de cada vez
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Sessao s WHERE s.id = :id")
+    Optional<Sessao> findByIdParaReserva(@Param("id") Long id);
 
     List<Sessao> findByFilmeIdAndAtivaTrue(Long filmeId);
 

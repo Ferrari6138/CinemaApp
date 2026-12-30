@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,19 +38,30 @@ public class ReservaService {
         Usuario usuario = usuarioRepository.findByEmail(emailUsuario)
                 .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
 
-        Sessao sessao = sessaoRepository.findById(sessaoId)
+        Sessao sessao = sessaoRepository.findByIdParaReserva(sessaoId)
                 .orElseThrow(() -> new RuntimeException("Sessão não encontrada"));
 
-        // Valida se os assentos já não estão ocupados
+        if (!sessao.isAbertaParaReserva()) {
+            throw new RuntimeException("Esta sessão não está mais disponível para reservas.");
+        }
+
+        Set<String> existentes = MapaAssentos.daSala(sessao.getCapacidade());
         Set<String> ocupados = sessaoService.getAssentosOcupados(sessaoId);
-        String[] assentos = assentosSelecionados.split(",");
-        for (String assento : assentos) {
-            if (ocupados.contains(assento.trim())) {
-                throw new RuntimeException("Assento " + assento.trim() + " já está ocupado.");
+        Set<String> assentos = new LinkedHashSet<>();
+        for (String item : assentosSelecionados.split(",", -1)) {
+            String assento = item.trim();
+            if (!existentes.contains(assento)) {
+                throw new RuntimeException("Seleção de assentos inválida. Escolha os lugares no mapa.");
+            }
+            if (!assentos.add(assento)) {
+                throw new RuntimeException("O assento " + assento + " foi selecionado mais de uma vez.");
+            }
+            if (ocupados.contains(assento)) {
+                throw new RuntimeException("Assento " + assento + " já está ocupado.");
             }
         }
 
-        int quantidade = assentos.length;
+        int quantidade = assentos.size();
         BigDecimal valorTotal = sessao.getFilme().getPreco()
                 .multiply(BigDecimal.valueOf(quantidade));
 
@@ -57,7 +69,7 @@ public class ReservaService {
         reserva.setUsuario(usuario);
         reserva.setSessao(sessao);
         reserva.setQuantidade(quantidade);
-        reserva.setAssentos(assentosSelecionados.trim());
+        reserva.setAssentos(String.join(",", assentos));
         reserva.setDataReserva(LocalDateTime.now());
         reserva.setStatus("CONFIRMADA");
         reserva.setValorTotal(valorTotal);

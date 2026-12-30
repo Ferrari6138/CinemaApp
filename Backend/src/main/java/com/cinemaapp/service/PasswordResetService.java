@@ -11,6 +11,7 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -34,6 +35,7 @@ public class PasswordResetService {
     @Value("${app.base-url}")
     private String baseUrl;
 
+    @Transactional
     public void sendResetLink(Usuario usuario) {
         // Gera um token único
         String token = UUID.randomUUID().toString();
@@ -58,6 +60,7 @@ public class PasswordResetService {
         mailSender.send(message);
     }
 
+    @Transactional
     public boolean updatePassword(String token, String newPassword) {
         Optional<PasswordResetToken> optionalToken = tokenRepository.findByToken(token);
         if (optionalToken.isPresent() && !optionalToken.get().isExpired()) {

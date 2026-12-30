@@ -60,6 +60,10 @@ public class Sessao {
     public Boolean getAtiva() { return ativa; }
     public void setAtiva(Boolean ativa) { this.ativa = ativa; }
 
+    public boolean isAbertaParaReserva() {
+        return Boolean.TRUE.equals(ativa) && dataHora.isAfter(LocalDateTime.now());
+    }
+
     public List<Reserva> getReservas() { return reservas; }
     public void setReservas(List<Reserva> reservas) { this.reservas = reservas; }
 }
