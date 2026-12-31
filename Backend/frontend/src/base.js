@@ -79,11 +79,14 @@ function ritmo(r, medir, p) {
   const menos = () => { const k = r.getPixelRatio(); if (k <= .75) return null; resolucao(Math.max(.75, k * .75)); return () => resolucao(k); };
   const simples = () => p.simplificar?.() ?? null;
   const passos = [menos, simples, menos, menos, menos];
-  let n = 0, soma = 0, anterior = 0, desfazer = null, inuteis = 0;
+  let n = 0, soma = 0, anterior = 0, desfazer = null, inuteis = 0, travou = false;
   return {
-    zerar() { n = soma = 0; },
+    zerar() { n = soma = 0; travou = false; },
     quadro(ms) {
-      if (ms > 1000 || (!passos.length && !desfazer)) return;
+      if (!passos.length && !desfazer) return;
+      // um quadro isolado acima de 1 s é um engasgo; dois seguidos são um aparelho que não dá conta
+      if (ms > 1000 && !travou) { travou = true; return; }
+      travou = ms > 1000;
       soma += ms;
       if (++n < QUADROS && soma < 3000) return;
       const media = soma / n; n = soma = 0;

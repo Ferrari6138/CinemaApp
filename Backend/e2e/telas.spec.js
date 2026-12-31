@@ -221,6 +221,18 @@ for (const webgl of [true, false]) {
   });
 }
 
+test('aparelho que leva mais de um segundo por quadro também ganha a cena mais leve', async ({page}) => {
+  // relógio de mentira: 1,2 s por quadro na resolução cheia, e menos conforme a cena diminui
+  await page.addInitScript(() => {
+    const rAF = window.requestAnimationFrame.bind(window); let t = 0;
+    window.requestAnimationFrame = f => rAF(() => { const c = document.querySelector('.cena canvas'); f(t += 1200 * (c?.clientWidth ? (c.width / c.clientWidth) ** 2 : 1)); });
+  });
+  await page.goto('/reservas/sessao/1');
+  await page.waitForSelector('.cena canvas');
+  if (await page.locator('.cena canvas.plana').count()) test.skip(true, 'sem WebGL neste navegador');
+  await expect.poll(() => page.locator('.cena canvas').evaluate(c => c.width / c.clientWidth), {timeout: 45_000}).toBeLessThan(.8);
+});
+
 test('a placa de vídeo cai e volta sem perder as poltronas', async ({page}) => {
   await page.goto('/reservas/sessao/1');
   await page.waitForSelector('.cena canvas');

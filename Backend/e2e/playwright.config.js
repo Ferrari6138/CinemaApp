@@ -10,7 +10,9 @@ const placa = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swi
 const webkit = process.env.WEBKIT_PATH ? {executablePath: process.env.WEBKIT_PATH} : {};
 
 module.exports = defineConfig({
-  testDir: '.', timeout: 90_000, fullyParallel: true, workers: Number(process.env.WORKERS) || 4, reporter: 'list',
+  testDir: '.', timeout: 90_000, fullyParallel: true,
+  // a cena 3D é desenhada pelo processador: com um navegador por núcleo, sobra pouco para o app e para o banco
+  workers: Number(process.env.WORKERS) || 2, reporter: 'list',
   use: {baseURL: process.env.BASE_URL || 'http://localhost:8080', locale: 'pt-BR'},
   projects: ['chromium', 'webkit'].flatMap(browserName => Object.entries(TAMANHOS).map(([nome, [width, height]]) => ({
     name: `${browserName}-${nome}`,
