@@ -124,6 +124,7 @@ class GestaoTests {
 
         vendida(vazia, pessoa, "A1", false);
         assertThat(sessaoService.buscarConflito(outra)).map(Sessao::getId).contains(vazia.getId());
+        sessaoService.deleteById(outra.getId()); // o banco é o mesmo para todos os testes, e AdminTests procura conflitos nele
     }
 
     @Test
