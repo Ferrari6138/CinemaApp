@@ -116,9 +116,10 @@ function ritmo(r, medir, p, nome) {
 }
 
 /** Renderizador, câmera e laço de animação que só trabalha quando a cena está visível. */
-export function palco(alvo, fov, {aoPerder, aoVoltar, nome = 'cena'} = {}) {
+export function palco(alvo, fov, {aoPerder, aoVoltar, nome = 'cena', exposicao = 1} = {}) {
   const r = new THREE.WebGLRenderer({antialias: true, powerPreference: 'low-power'});
   r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = exposicao; // a resposta do filme fotográfico: brancos que não estouram
   r.domElement.setAttribute('aria-hidden', 'true'); // tudo o que a cena faz também existe em HTML
   alvo.append(r.domElement);
   const cena = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, 1, .05, 120);

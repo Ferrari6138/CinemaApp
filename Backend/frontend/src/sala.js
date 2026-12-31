@@ -1,4 +1,7 @@
 import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, carregarFonte} from './base.js';
+import * as T from './texturas.js';
+import {projecao} from './projecao.js';
+import {som} from './som.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -94,15 +97,42 @@ export function enquadrar(vista, aspecto, {giro = 0, inclina = .7, olharX = 0, o
   return {pos, mira, fov: Math.min(86, Math.max(50, v))};
 }
 
-// São até 100 poltronas por quadro: cada uma usa 444 triângulos, com quina chanfrada e brilho suave
+/** Almofada: uma caixa com quinas arredondadas e face estufada. zona 0 usa os gomos do estofado; 1, o couro liso. */
+function almofada(l, a, p, {nx = 4, ny = 4, bojo = .04, zona = 0, tom = 1} = {}) {
+  const g = new THREE.BoxGeometry(l, a, p, nx, ny, 1), q = g.attributes.position, uv = g.attributes.uv, pontas = k => 4 * Math.max(0, Math.abs(k) - .5) ** 2;
+  for (let i = 0; i < q.count; i++) {
+    const x = q.getX(i), y = q.getY(i), z = q.getZ(i), u = 2 * x / l, v = 2 * y / a;
+    q.setXYZ(i, x * (1 - .13 * pontas(v)), y * (1 - .1 * pontas(u)), z * (1 - .45 * Math.max(Math.abs(u), Math.abs(v)) ** 6) + Math.sign(z) * bojo * (1 - u * u) * (1 - v * v));
+    uv.setX(i, (uv.getX(i) * .98 + .01 + zona) / 2);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(q.count * 3).fill(tom), 3));
+  return g;
+}
+
+/** Normais contínuas entre faces vizinhas, para a luz correr macia pela almofada. */
+function amaciar(g) {
+  g.computeVertexNormals();
+  const q = g.attributes.position, n = g.attributes.normal, somas = new Map(), chave = i => [q.getX(i), q.getY(i), q.getZ(i)].map(k => Math.round(k * 1e4)).join();
+  for (let i = 0; i < q.count; i++) { const v = somas.get(chave(i)) ?? new THREE.Vector3(); v.add(new THREE.Vector3().fromBufferAttribute(n, i)); somas.set(chave(i), v); }
+  for (let i = 0; i < q.count; i++) { const v = somas.get(chave(i)).clone().normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+}
+
+// São até 100 poltronas por quadro: cada uma usa 484 triângulos
 function geometriaPoltrona() {
-  const caixa = (l, a, p, x, y, z, giro = 0) => new RoundedBoxGeometry(l, a, p, 1, .05).rotateX(giro).translate(x, y, z);
-  return mergeGeometries([
-    caixa(.5, .16, .5, 0, .46, 0),
-    caixa(.52, .74, .14, 0, .8, .29, .16),
-    caixa(.07, .1, .5, -.29, .64, .02), caixa(.07, .1, .5, .29, .64, .02),
-    new THREE.BoxGeometry(.12, .4, .3).toNonIndexed().translate(0, .2, .05)
+  const lados = [-.3, .3], braco = tom => ({nx: 1, ny: 1, bojo: 0, zona: 1, tom});
+  const g = mergeGeometries([
+    amaciar(almofada(.5, .7, .15, {nx: 6, ny: 5, bojo: .045})).rotateX(.16).translate(0, .84, .26),
+    amaciar(almofada(.54, .76, .06, {nx: 6, ny: 5, bojo: .035, zona: 1, tom: .5})).rotateX(.16).translate(0, .81, .35),
+    amaciar(almofada(.5, .5, .17, {bojo: .04})).rotateX(-Math.PI / 2).translate(0, .44, .02),
+    ...lados.map(x => amaciar(almofada(.075, .06, .48, braco(.16))).translate(x, .67, .03)),
+    ...lados.map(x => almofada(.04, .5, .34, braco(.22)).translate(x, .4, .08)),
+    almofada(.34, .36, .24, braco(.12)).translate(0, .18, .08)
   ]);
+  // a sombra que uma parte faz na outra já vem pintada: embaixo e entre as poltronas chega pouca luz
+  const q = g.attributes.position, c = g.attributes.color;
+  for (let i = 0; i < q.count; i++) { const k = c.getX(i) * Math.min(1, .3 + Math.max(0, q.getY(i) - .1) * .85); c.setXYZ(i, k, k, k); }
+  return g;
 }
 
 function geometriaCadeira() {
@@ -114,31 +144,6 @@ function geometriaCadeira() {
     parte(new THREE.BoxGeometry(.4, .04, .14).translate(0, .12, -.36)),
     ...[-.2, .2].map(x => parte(new THREE.BoxGeometry(.03, .34, .03).translate(x, .28, -.28)))
   ]);
-}
-
-/** Trama fina de veludo e carpete, em relevo. */
-function trama() {
-  const [c, g] = tela(128, 128), d = g.createImageData(128, 128);
-  for (let i = 0; i < 128 * 128; i++) { const v = 110 + ((i * 7919 + (i >> 7) * 104729) % 97) + (i % 2 ? 18 : 0); d.data.set([v, v, v, 255], i * 4); }
-  g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t;
-}
-
-function tabuas() {
-  const [c, g] = tela(512, 128);
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = ['#6b3525', '#743b2a', '#623022', '#7b4130'][i * 3 % 4]; g.fillRect(0, i * 16, 512, 16);
-    g.fillStyle = '#3a1a12'; g.fillRect(0, i * 16, 512, 1); g.fillRect(i * 137 % 512, i * 16, 1, 16);
-  }
-  return textura(c);
-}
-
-/** Mancha de luz que se soma à superfície: a claridade indireta, sem o custo de mais uma lâmpada por ponto. */
-function brilho() {
-  const [c, g] = tela(128, 128), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.42)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
-  return textura(c);
 }
 
 /** O que os materiais refletem: uma caixa escura com a tela na frente e luz quente nas laterais. */
@@ -153,9 +158,10 @@ function reflexos(r, luzTela) {
   return alvo;
 }
 
-function cortina(l, a, material) {
-  const g = new THREE.PlaneGeometry(l, a, 60, 1), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 16) * .12);
+/** Pano pregueado. A origem fica na borda de fora, e abrir a cortina é estreitar o pano: as pregas se juntam. */
+function cortina(l, a, material, dobras = 14) {
+  const g = new THREE.PlaneGeometry(l, a, dobras * 7, 1).translate(l / 2, 0, 0), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const k = p.getX(i) / l * dobras * Math.PI * 2; p.setZ(i, Math.sin(k + Math.sin(k * .37) * 1.1) * .13 + Math.sin(k * .23) * .05); }
   g.computeVertexNormals();
   return new THREE.Mesh(g, material);
 }
@@ -185,59 +191,80 @@ export async function imagemDaTela(filme) {
  */
 export async function sala(alvo, op) {
   await carregarFonte();
-  const [img, luzTela] = await imagemDaTela(op.filme);
-  const p = palco(alvo, 45, {...op, nome: 'sala'}), {cena, camera} = p, parado = semMovimento();
-  cena.background = new THREE.Color(COR.verdeFundo);
+  const [[img, luzTela], arte] = await Promise.all([imagemDaTela(op.filme), cartaz(op.filme, 600, 900)]);
+  const p = palco(alvo, 45, {...op, nome: 'sala', exposicao: 1.15}), {cena, camera, r} = p, parado = semMovimento();
+  cena.background = new THREE.Color('#020a08');
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
 
   // materiais físicos, cada um com o seu par simples para aparelhos que não dão conta
-  const pares = new Map();
+  const pares = new Map(), pelo = {value: 0};
   let fisicos = !((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2);
-  const material = (cor, aspero, {metal = 0, map = null, relevo = null, forca = 1} = {}) => {
-    const rico = new THREE.MeshStandardMaterial({color: cor, roughness: aspero, metalness: metal, map, bumpMap: relevo, bumpScale: forca});
-    const leve = new THREE.MeshLambertMaterial({color: cor, map});
+  const material = (cor, aspero, {metal = 0, map = null, relevo = null, forca = 1, veludo = false, tons = false} = {}) => {
+    const rico = new THREE.MeshStandardMaterial({color: cor, roughness: aspero, metalness: metal, map, bumpMap: relevo, bumpScale: forca, vertexColors: tons});
+    // o veludo clareia nas bordas, onde se vê o pelo de lado
+    if (veludo) { rico.onBeforeCompile = s => { s.uniforms.pelo = pelo; s.fragmentShader = 'uniform float pelo;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * pelo * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6);`); }; rico.customProgramCacheKey = () => 'veludo'; }
+    const leve = new THREE.MeshLambertMaterial({color: cor, map, vertexColors: tons});
+    leve.color = rico.color; // muda junto
     pares.set(rico, leve); pares.set(leve, rico);
     return fisicos ? rico : leve;
   };
-  const trocarMateriais = () => { cena.traverse(o => { if (pares.has(o.material)) o.material = pares.get(o.material); }); fisicos = !fisicos; p.r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples'; luzes(); p.sujo = true; };
+  const trocarMateriais = () => { cena.traverse(o => { if (pares.has(o.material)) o.material = pares.get(o.material); }); fisicos = !fisicos; sol.castShadow = fisicos; r.shadowMap.needsUpdate = true; r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples'; luzes(); p.sujo = true; };
   p.simplificar = () => { if (!fisicos) return null; trocarMateriais(); return trocarMateriais; };
-  const tecido = trama(), veludo = material(COR.vermelho, .82, {relevo: tecido, forca: .6});
-  const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); cena.add(o); return o; };
-  const fundoZ = FUNDO, meia = MEIA;
+  const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.receiveShadow = !!m.isMeshStandardMaterial || !!m.isMeshLambertMaterial; cena.add(o); return o; };
+  const soma = (cor, map) => new THREE.MeshBasicMaterial({color: cor, map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false});
+  const fundoZ = FUNDO, meia = MEIA, luzRedonda = T.brilho(), pano = T.trama(24, 24);
+  const veludo = material('#b01c10', .85, {relevo: T.trama(9, 9), forca: .25, veludo: true});
 
-  // tela e parede da frente
-  const mapa = textura(img);
-  add(new THREE.PlaneGeometry(meia * 2, 8), material('#0b2621', .95), 0, 4, -.3);
-  add(new THREE.BoxGeometry(TELA.l + .3, TELA.a + .3, .1), material('#0a0a0a', .5, {metal: .3}), 0, TELA.y, -.08);
-  add(new THREE.PlaneGeometry(TELA.l, TELA.a), new THREE.MeshBasicMaterial({map: mapa}), 0, TELA.y, 0);
-  for (const s of [-1, 1]) { const c = cortina(1.2, 6.6, veludo); c.position.set(s * 4.95, 3.3, .3); cena.add(c); }
-  const sanefa = cortina(meia * 2, 1.1, material('#a82313', .82, {relevo: tecido, forca: .6})); sanefa.position.set(0, 6.3, .42); cena.add(sanefa);
-  add(new THREE.BoxGeometry(9.4, .7, 1.5), material('#ffffff', .32, {map: tabuas()}), 0, .35, .7);
+  // tela, moldura e parede da frente
+  const filme = projecao(img, arte); filme.luzDoQuadro(luzTela);
+  add(new THREE.PlaneGeometry(meia * 2, 8), material('#06211c', .95, {relevo: pano}), 0, 4, -.3);
+  add(new THREE.BoxGeometry(TELA.l + .3, TELA.a + .3, .1), material('#050505', .5, {metal: .3}), 0, TELA.y, -.08);
+  add(new THREE.PlaneGeometry(TELA.l, TELA.a), filme.material, 0, TELA.y, 0);
+  // claridade que a tela espalha no ar, na parede, no palco e no teto
+  const halo = add(new THREE.PlaneGeometry(TELA.l * 2.1, TELA.a * 2.9), soma(luzTela, luzRedonda), 0, TELA.y, -.2);
+  const noPalco = add(new THREE.PlaneGeometry(11, 3.4).rotateX(-Math.PI / 2), soma(luzTela, luzRedonda), 0, .712, .1);
+  const noTeto = add(new THREE.PlaneGeometry(12, 13).rotateX(Math.PI / 2), soma(luzTela, luzRedonda), 0, 7.93, 2.2);
+  const noPiso = add(new THREE.PlaneGeometry(11.2, 6).rotateX(-Math.PI / 2), soma(luzTela, luzRedonda), 0, .012, 2.4);
+
+  // palco e cortina
+  add(new THREE.BoxGeometry(10.2, .7, 1.5), material('#ffffff', .46, {map: T.madeira(1.4, 1)}), 0, .35, .7);
+  add(new THREE.BoxGeometry(10.24, .05, .06), material('#c9912e', .3, {metal: .8}), 0, .69, 1.46);
+  const cortinas = [-1, 1].map(s => { const c = cortina(5.7, 5.6, veludo, 11); c.position.set(s * 5.6, 3.45, .3); c.rotation.y = s > 0 ? Math.PI : 0; c.material.side = THREE.DoubleSide; pares.get(c.material).side = THREE.DoubleSide; cena.add(c); return c; });
+  let abertura = 1, abrir = 1;
+  const puxar = () => cortinas.forEach(c => { c.scale.x = 1 - .79 * abertura; });
+  puxar();
+  const sanefa = cortina(meia * 2, 1.15, material('#8f1509', .85, {relevo: T.trama(18, 2), forca: .25, veludo: true}), 22); sanefa.material.side = pares.get(sanefa.material).side = THREE.DoubleSide; sanefa.position.set(-meia, 6.45, .5); cena.add(sanefa);
+  add(new THREE.BoxGeometry(meia * 2, .07, .05), material('#d9a441', .35, {metal: .75}), 0, 5.88, .62);
+  const ribalta = soma('#ff8a3a', T.facho());
+  for (let i = -2; i < 3; i++) add(new THREE.PlaneGeometry(3.4, 4.6), ribalta, i * 2.05, 3, .62);
 
   // piso em degraus, com fita de luz em cada um
-  const piso = material('#12463d', .55), carpete = material(COR.vermelho, .95, {relevo: tecido}), fita = new THREE.MeshBasicMaterial({color: COR.amarelo});
+  const piso = material('#ffffff', .96, {map: T.carpete([.03, .115, .1], [.24, .17, .06], 9, 1), relevo: pano, forca: .7});
+  const passadeira = material('#ffffff', .96, {map: T.carpete([.42, .035, .02], [.68, .3, .08], 1, 1), relevo: pano, forca: .7}), fita = new THREE.MeshBasicMaterial({color: '#ffd873', toneMapped: false});
   add(new THREE.BoxGeometry(meia * 2, .2, PRIMEIRA), piso, 0, -.1, PRIMEIRA / 2 - .6);
   for (let f = 0; f < 10; f++) {
     const y = f * DEGRAU, z = PRIMEIRA + f * FILA;
     add(new THREE.BoxGeometry(meia * 2, .4, FILA), piso, 0, y - .2, z);
-    add(new THREE.BoxGeometry(CORREDOR - .1, .02, FILA), carpete, 0, y + .01, z);
-    add(new THREE.BoxGeometry(CORREDOR - .1, .03, .03), fita, 0, y + .02, z - FILA / 2);
+    add(new THREE.BoxGeometry(CORREDOR - .1, .02, FILA), passadeira, 0, y + .01, z);
+    add(new THREE.BoxGeometry(CORREDOR - .1, .02, .022), fita, 0, y + .02, z - FILA / 2);
   }
   add(new THREE.BoxGeometry(meia * 2, .4, 1.8), piso, 0, 9 * DEGRAU - .2, fundoZ - .8);
 
   // paredes voltadas para dentro: vistas de cima elas somem, como numa casa de bonecas
-  const painel = material('#137463', .5);
+  const latao = material('#c9912e', .32, {metal: .85}), cupula = new THREE.MeshBasicMaterial({color: '#ffd592', side: THREE.DoubleSide, toneMapped: false});
+  const tecido = material('#0b463c', .9, {map: T.parede(3, 1), relevo: T.trama(60, 40), forca: .5}), ripa = material('#ffffff', .5, {map: T.madeira(.4, 1)});
   for (const s of [-1, 1]) {
-    const parede = add(new THREE.PlaneGeometry(fundoZ + .3, 8), material(COR.verde, .78), s * meia, 4, fundoZ / 2 - .15);
-    parede.rotation.y = -s * Math.PI / 2;
+    add(new THREE.PlaneGeometry(fundoZ + .3, 8), tecido, s * meia, 4, fundoZ / 2 - .15).rotation.y = -s * Math.PI / 2;
     for (let i = 0; i < 6; i++) {
-      const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU);
-      add(new THREE.BoxGeometry(.12, 6.5, .5), painel, s * (meia - .06), 3.6, z);
-      const luz = add(new THREE.CylinderGeometry(.2, .09, .5, 12, 1, true), new THREE.MeshBasicMaterial({color: '#ffdf8f', side: THREE.DoubleSide}), s * (meia - .28), y * .7 + 2.9, z);
-      luz.name = 'arandela';
+      const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU) * .7;
+      for (let k = -2; k < 3; k++) add(new THREE.BoxGeometry(.1, 6.9, .07), ripa, s * (meia - .05), 3.9, z + 1.45 + k * .17);
+      add(new THREE.CylinderGeometry(.17, .1, .34, 14, 1, true), cupula, s * (meia - .26), y + 2.8, z);
+      add(new THREE.CylinderGeometry(.11, .05, .1, 14), latao, s * (meia - .26), y + 2.6, z);
     }
   }
-  const teto = add(new THREE.PlaneGeometry(meia * 2, fundoZ + .3), material('#0a3b34', .9), 0, 8, fundoZ / 2 - .15); teto.rotation.x = Math.PI / 2;
-  const pontos = new THREE.InstancedMesh(new THREE.CircleGeometry(.05, 10), new THREE.MeshBasicMaterial({color: '#ffe9b0'}), 90), m4 = new THREE.Matrix4();
+  const teto = add(new THREE.PlaneGeometry(meia * 2, fundoZ + .3), material('#07302a', .92, {map: T.parede(2, 3)}), 0, 8, fundoZ / 2 - .15); teto.rotation.x = Math.PI / 2;
+  const pontos = new THREE.InstancedMesh(new THREE.CircleGeometry(.05, 10), new THREE.MeshBasicMaterial({color: '#ffe9b0', toneMapped: false}), 90), m4 = new THREE.Matrix4();
   for (let i = 0; i < 90; i++) {
     m4.makeRotationX(Math.PI / 2).setPosition((i % 9 - 4) * 1.15, 7.97, 1.5 + (i / 9 | 0) * 1.7);
     pontos.setMatrixAt(i, m4);
@@ -245,58 +272,71 @@ export async function sala(alvo, op) {
   cena.add(pontos);
 
   // luz indireta: arandelas banhando as paredes, rodapé aceso acompanhando os degraus, sanca no teto e fita no corredor
-  const manchas = [], mancha = (l, a, x, y, z, rx, ry, k) => manchas.push([l, a, x, y, z, rx, ry, k]);
-  const led = new THREE.MeshBasicMaterial({color: '#ffcf87'});
+  const banhos = [], manchas = [], led = new THREE.MeshBasicMaterial({color: '#ffcf87', toneMapped: false});
   for (const s of [-1, 1]) {
     const lado = -s * Math.PI / 2;
-    for (let i = 0; i < 6; i++) { const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU) * .7 + 2.9; mancha(2.3, 3.6, s * (meia - .13), y + 1, z, 0, lado, .5); mancha(1.7, 2.2, s * (meia - .13), y - .9, z, 0, lado, .3); }
+    for (let i = 0; i < 6; i++) {
+      const z = 2.2 + i * 2.9, y = Math.max(0, (z - PRIMEIRA) / FILA * DEGRAU) * .7 + 2.85;
+      banhos.push([2.5, 4.6, s * (meia - .02), y + 2.25, z, 0, lado, 0, 1], [1.9, 2.3, s * (meia - .02), y - 1.2, z, 0, lado, Math.PI, .5]);
+      manchas.push([.95, .95, s * (meia - .3), y, z, 0, lado, 0, .5]);
+    }
     for (let f = -3; f < 10; f++) {
       const y = Math.max(0, f) * DEGRAU, z = PRIMEIRA + f * FILA;
-      add(new THREE.BoxGeometry(.04, .04, FILA * .92), led, s * (meia - .1), y + .1, z);
-      mancha(1.5, 2, s * (meia - .55), y + .015, z, -Math.PI / 2, 0, .34);
+      add(new THREE.BoxGeometry(.03, .03, FILA * .92), led, s * (meia - .06), y + .08, z);
+      manchas.push([1.3, 2, s * (meia - .4), y + .015, z, -Math.PI / 2, 0, 0, .4]);
     }
     add(new THREE.BoxGeometry(.05, .05, fundoZ - .6), led, s * (meia - .45), 7.72, fundoZ / 2);
-    mancha(3.4, fundoZ * 1.25, s * (meia - .9), 7.94, fundoZ / 2, Math.PI / 2, 0, .3);
+    manchas.push([3.4, fundoZ * 1.25, s * (meia - .9), 7.94, fundoZ / 2, Math.PI / 2, 0, 0, .3]);
   }
-  for (let f = 0; f < 10; f++) mancha(CORREDOR, .9, 0, f * DEGRAU + .025, PRIMEIRA + f * FILA - FILA / 2 + .2, -Math.PI / 2, 0, .5);
-  const claridade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color: '#ffb866', map: brilho(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}), manchas.length);
-  { const o = new THREE.Object3D(), tom = new THREE.Color(); manchas.forEach(([l, a, x, y, z, rx, ry, k], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(l, a, 1); o.updateMatrix(); claridade.setMatrixAt(i, o.matrix); claridade.setColorAt(i, tom.setScalar(k)); }); }
-  cena.add(claridade);
+  for (let f = 0; f < 10; f++) manchas.push([CORREDOR * 1.5, 1, 0, f * DEGRAU + .025, PRIMEIRA + f * FILA - FILA / 2 + .25, -Math.PI / 2, 0, 0, .55]);
+  const espalhar = (lista, mat) => {
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, lista.length), o = new THREE.Object3D(), tom = new THREE.Color();
+    lista.forEach(([l, a, x, y, z, rx, ry, rz, k], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(l, a, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, tom.setScalar(k)); });
+    cena.add(m); return m;
+  };
+  const claridade = espalhar(manchas, soma('#ffb866', luzRedonda)), fachos = espalhar(banhos, soma('#ffab57', T.facho()));
 
   // poltronas e público
   const especiais = op.especiais ?? new Map();
   const ids = op.assentos, comPoltrona = ids.filter(id => especiais.get(id) !== 'cadeirante'), comVaga = ids.filter(id => especiais.get(id) === 'cadeirante');
-  const poltronas = new THREE.InstancedMesh(geometriaPoltrona(), material('#ffffff', .72, {relevo: tecido, forca: .5}), comPoltrona.length);
+  const estofo = material('#ffffff', .78, {relevo: T.estofado(), forca: 2.2, veludo: true, tons: true}), CLARO = new THREE.Color(1, 1, 1), VINHO = new THREE.Color(.24, .045, .055);
+  const poltronas = new THREE.InstancedMesh(geometriaPoltrona(), estofo, comPoltrona.length);
   // no lugar do cadeirante não há poltrona: há uma vaga marcada no piso e, quando alguém vai para ela, uma cadeira de rodas
   const vagas = new THREE.InstancedMesh(new RoundedBoxGeometry(.58, .06, 1, 1, .02).translate(0, .03, .02), material('#ffffff', .8), comVaga.length);
   const rodas = new THREE.InstancedMesh(geometriaCadeira(), material('#ffffff', .5, {metal: .2}), comVaga.length);
-  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6), material('#ffffff', .9), ids.length);
+  const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6).scale(.92, 1.16, 1.02), material('#ffffff', .9), ids.length);
   const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 2, 8).rotateZ(Math.PI / 2), material('#ffffff', .9), ids.length);
+  for (const o of [poltronas, rodas, cabecas, ombros]) o.castShadow = o.receiveShadow = true;
+  vagas.receiveShadow = true;
+  // sombra de contato: sem ela, as poltronas parecem flutuar
+  espalhar(comPoltrona.map(id => { const q = posicao(id); return [.92, 1.15, q.x, q.y + .012, q.z + .12, -Math.PI / 2, 0, 0, 0]; }), new THREE.MeshBasicMaterial({map: luzRedonda, transparent: true, opacity: .8, depthWrite: false}));
   const cor = new THREE.Color(), oculto = new THREE.Matrix4().makeScale(0, 0, 0), altura = ids.map(() => 0);
-  const roupas = ['#e06a4f', '#3f8fa8', '#e8b84a', '#8d5a8f', '#dfe3d8'], cabelos = ['#2a1a16', '#4a2c1c', '#1a1a1e', '#7a5232', '#b98a52'];
+  const roupas = ['#8e3f30', '#2b6072', '#94752f', '#5a3a5b', '#8f938a'], cabelos = ['#1c110e', '#321e13', '#121214', '#4c3320', '#6f5531'];
   let vista = null, pausado = false;
   function pintar() {
+    let gente = 0;
     ids.forEach((id, i) => {
       const q = posicao(id), oc = op.ocupados.has(id), sel = op.escolhidos.has(id);
       const tipo = especiais.get(id), k = comVaga.indexOf(id);
       cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5');
-      if (k < 0) { const n = comPoltrona.indexOf(id); poltronas.setMatrixAt(n, m4.makeTranslation(q.x, q.y + altura[i], q.z)); poltronas.setColorAt(n, cor); }
+      if (k < 0) { const n = comPoltrona.indexOf(id); poltronas.setMatrixAt(n, id === vista ? oculto : m4.makeTranslation(q.x, q.y + altura[i], q.z)); poltronas.setColorAt(n, cor); }
       else {
         vagas.setMatrixAt(k, m4.makeTranslation(q.x, q.y, q.z)); vagas.setColorAt(k, cor);
-        rodas.setMatrixAt(k, oc || sel ? m4.makeTranslation(q.x, q.y + .06, q.z) : oculto); rodas.setColorAt(k, cor);
+        rodas.setMatrixAt(k, (oc || sel) && id !== vista ? m4.makeTranslation(q.x, q.y + .06, q.z) : oculto); rodas.setColorAt(k, cor);
       }
-      const gente = oc && id !== vista;
-      cabecas.setMatrixAt(i, gente ? m4.makeTranslation(q.x + ((i * 7) % 5 - 2) * .012, q.y + 1.26, q.z + .06) : oculto);
-      ombros.setMatrixAt(i, gente ? m4.makeTranslation(q.x, q.y + .96, q.z + .08) : oculto);
-      cabecas.setColorAt(i, cor.set(cabelos[(i * 3) % 5])); ombros.setColorAt(i, cor.set(roupas[(i * 7) % 5]));
+      if (!oc || id === vista) return;
+      cabecas.setMatrixAt(gente, m4.makeTranslation(q.x + ((i * 7) % 5 - 2) * .012, q.y + 1.27 + (i * 3 % 4) * .012, q.z + .06));
+      ombros.setMatrixAt(gente, m4.makeTranslation(q.x, q.y + .96, q.z + .08));
+      cabecas.setColorAt(gente, cor.set(cabelos[(i * 3) % 5])); ombros.setColorAt(gente++, cor.set(roupas[(i * 7) % 5]));
     });
-    for (const p of placas) p.visible = !vista;
+    cabecas.count = ombros.count = gente;
+    for (const s of placas) s.visible = !vista;
     for (const o of [poltronas, vagas, rodas, cabecas, ombros]) { if (!o.count) continue; o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }
-    poltronas.computeBoundingSphere(); vagas.computeBoundingSphere(); p.sujo = true;
+    poltronas.computeBoundingSphere(); vagas.computeBoundingSphere(); r.shadowMap.needsUpdate = true; p.sujo = true;
   }
   // símbolo sobre cada lugar acessível e uma placa com o nome; somem para quem está sentado, para não tapar a tela
   const placas = [], por = (c, larg, x, y, z) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: textura(c), depthWrite: false}));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: textura(c), depthWrite: false, toneMapped: false}));
     s.scale.set(larg, larg * c.height / c.width, 1); s.position.set(x, y, z); placas.push(s); cena.add(s);
   };
   for (const [id, tipo] of especiais) {
@@ -305,27 +345,50 @@ export async function sala(alvo, op) {
     por(c, .5, q.x, q.y + 1.4, q.z);
   }
   for (const t of trechos(especiais)) por(placa(t.tipos), 2.3, t.x, t.y + (t.tipos.length > 1 ? 2.25 : 2), t.z - .5);
-  cena.add(poltronas, vagas, rodas, cabecas, ombros); pintar();
 
   // luz da sala, luz que volta da tela e feixe do projetor
   const ambiente = new THREE.HemisphereLight('#ffe7d6', '#0c4a40', 2.4); cena.add(ambiente);
   let espelho = null;
-  p.aoRefazer = () => { espelho = reflexos(p.r, luzTela); cena.environment = espelho.texture; p.sujo = true; };
-  const sol = new THREE.DirectionalLight('#fff1dc', 1.5); sol.position.set(4, 12, 14); cena.add(sol);
-  const reflexo = new THREE.PointLight(luzTela, 60, 24, 1.6); reflexo.position.set(0, TELA.y, 2); cena.add(reflexo);
+  p.aoRefazer = () => { espelho = reflexos(r, luzTela); cena.environment = espelho.texture; r.shadowMap.needsUpdate = true; p.sujo = true; };
+  const sol = new THREE.DirectionalLight('#ffe2b8', 1.5); sol.position.set(3.5, 15, 5); sol.target.position.set(0, 1, 11); sol.castShadow = fisicos;
+  Object.assign(sol.shadow.camera, {left: -7, right: 7, top: 9, bottom: -9, near: 1, far: 30}); sol.shadow.mapSize.set(1024, 1024); sol.shadow.bias = -.002; sol.shadow.normalBias = .03; sol.shadow.radius = 5; cena.add(sol, sol.target);
+  const reflexo = new THREE.PointLight(luzTela, 60, 26, 1.5); reflexo.position.set(0, TELA.y, 1.4); cena.add(reflexo);
   const lente = new THREE.Vector3(0, 6.6, fundoZ - .4), cantos = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * TELA.l / 2, TELA.y + y * TELA.a / 2, .02));
-  const feixeG = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap(i => [lente, cantos[i], cantos[(i + 1) % 4]]));
-  const feixe = new THREE.Mesh(feixeG, new THREE.MeshBasicMaterial({color: luzTela, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false})); cena.add(feixe);
+  // várias cascas, uma dentro da outra, para a borda do feixe não virar uma linha
+  const CASCAS = [.3, .45, .58, .7, .8, .88, .95, 1], meioTela = new THREE.Vector3(0, TELA.y, .02), noFeixe = (c, k) => meioTela.clone().lerp(c, k);
+  const feixeG = new THREE.BufferGeometry().setFromPoints(CASCAS.flatMap(k => [0, 1, 2, 3].flatMap(i => [lente, noFeixe(cantos[i], k), noFeixe(cantos[(i + 1) % 4], k)])));
+  feixeG.setAttribute('color', new THREE.Float32BufferAttribute(CASCAS.flatMap(() => [0, 1, 2, 3].flatMap(() => [1, 1, 1, .1, .1, .1, .1, .1, .1])), 3));
+  const feixe = new THREE.Mesh(feixeG, new THREE.MeshBasicMaterial({color: luzTela, vertexColors: true, transparent: true, opacity: .05, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, toneMapped: false})); cena.add(feixe);
+  // poeira que só se vê dentro do feixe
+  const graos = [], fases = [];
+  for (let i = 0; i < 240; i++) { const a = (i * .618) % 1, x = (i * .7549) % 1 - .5, y = (i * .5698) % 1 - .5, k = a ** .7; graos.push(x * TELA.l * k * .92, lente.y + (TELA.y + y * TELA.a * .92 - lente.y) * k, lente.z * (1 - k)); fases.push((i * .37) % 1); }
+  const poG = new THREE.BufferGeometry(); poG.setAttribute('position', new THREE.Float32BufferAttribute(graos, 3)); poG.setAttribute('fase', new THREE.Float32BufferAttribute(fases, 1));
+  const tempo = {value: 0}, forcaPo = {value: 0}, corPo = {value: filme.cor};
+  const po = new THREE.Points(poG, new THREE.ShaderMaterial({uniforms: {tempo, forcaPo, corPo, alto: {value: 1}}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: 'attribute float fase; uniform float tempo, alto; varying float v; void main() { vec3 q = position + vec3(sin(tempo * .13 + fase * 40.), sin(tempo * .09 + fase * 70.), cos(tempo * .11 + fase * 55.)) * .22; vec4 m = modelViewMatrix * vec4(q, 1.); v = pow(.5 + .5 * sin(tempo * (.5 + fase) + fase * 60.), 3.); gl_Position = projectionMatrix * m; gl_PointSize = clamp(alto * .011 / -m.z, 1., 6.); }',
+    fragmentShader: 'uniform float forcaPo; uniform vec3 corPo; varying float v; void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(corPo * forcaPo * v * smoothstep(.5, .1, d), 1.); }'}));
+  po.frustumCulled = false; cena.add(po);
+  cena.add(poltronas, vagas, rodas, cabecas, ombros); pintar();
 
-  // sala acesa enquanto se escolhe; luz baixa quando a pessoa senta, e a tela passa a mandar
+  // sala acesa enquanto se escolhe; no escuro, só a tela ilumina
   let escuro = 0;
+  const RIBALTA = new THREE.Color('#ff9c50');
   function luzes() {
-    const k = fisicos ? .55 : 1;
-    ambiente.intensity = (2.4 - escuro * 1.75) * k; sol.intensity = 1.5 * (1 - escuro);
-    cena.environmentIntensity = 1.1 - escuro * .75; feixe.material.opacity = .05 - escuro * .025;
-    claridade.material.opacity = .5 + escuro * .35;
+    const e = escuro, acesa = 1 - e, k = fisicos ? .5 : 1, f = filme.forca * abertura;
+    ambiente.intensity = (1.5 * acesa + .07) * k; sol.intensity = 2.6 * acesa;
+    cena.environmentIntensity = .75 * acesa + .035 + .035 * f * e; pelo.value = .5 * acesa + .05 + .1 * f * e;
+    estofo.color.lerpColors(CLARO, VINHO, e);
+    claridade.material.opacity = .62 - e * .34; fachos.material.opacity = .85 - e * .73;
+    cupula.color.set('#ffd592').multiplyScalar(1 - e * .72); led.color.set('#ffcf87').multiplyScalar(1 - e * .5); pontos.material.color.set('#ffe9b0').multiplyScalar(1 - e * .88);
+    reflexo.color.copy(filme.cor); reflexo.intensity = (9 + e * 17) * f;
+    for (const [m, a, b] of [[halo, .06, .17], [noPalco, .16, .4], [noTeto, .01, .07], [noPiso, .04, .12]]) { m.material.color.copy(filme.cor); m.material.opacity = (a + (b - a) * e) * f; }
+    feixe.material.color.copy(filme.cor); feixe.material.opacity = (.004 + e * .006) * f; forcaPo.value = (.1 + e * .75) * f;
+    ribalta.opacity = (1 - abertura) * (.05 + e * .13);
+    // de cortina fechada, a mesma lâmpada faz a ribalta, no pé do palco
+    const pe = 1 - abertura;
+    reflexo.position.set(0, TELA.y - 2.4 * pe, 1.4 + 1.5 * pe); reflexo.color.lerp(RIBALTA, pe); reflexo.intensity += pe * (3 + e * 7);
   }
-  p.aoRefazer(); luzes(); p.r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples';
+  p.aoRefazer(); luzes(); r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples';
 
   // câmera: visão geral que gira ao arrastar, ou sentada em uma poltrona
   let giro = 0, inclina = .7, olharX = 0, olharY = 0, voo = null;
@@ -335,7 +398,7 @@ export async function sala(alvo, op) {
     pos.copy(q.pos); mira.copy(q.mira);
     return q.fov;
   }
-  p.aoRedimensionar = asp => { camera.fov = destino(asp); camera.position.copy(pos); camera.lookAt(mira); };
+  p.aoRedimensionar = asp => { camera.fov = destino(asp); camera.position.copy(pos); camera.lookAt(mira); po.material.uniforms.alto.value = r.domElement.height; };
   const miraAtual = new THREE.Vector3();
   function voar() {
     olharX = olharY = 0;
@@ -345,6 +408,22 @@ export async function sala(alvo, op) {
   }
   miraAtual.copy(CENTRO);
 
+  // A sessão: a cortina fecha, as luzes baixam, a cortina abre, vem a contagem e o filme começa
+  let rito = null, audio = null, comSom = false, plano = -1;
+  const deixa = (nome, n) => { if (comSom) audio?.tocar(nome, n); };
+  const marcar = (nome, quando) => { if (rito.t >= quando && !rito.feitas.has(nome)) { rito.feitas.add(nome); return true; } return false; };
+  function conduzir(t, dt) {
+    rito.t += dt;
+    abrir = rito.t < 5.4 ? 0 : 1;
+    if (marcar('luz', 2.4)) deixa('luz');
+    if (marcar('cortina', 5.4)) deixa('cortina');
+    const c = rito.t - 9.4;
+    if (c < 0) filme.apagar();
+    else if (c < 5) { const n = 5 - Math.floor(c); filme.contar(t, n, c % 1); if (marcar('bip' + n, 9.4)) deixa('bip'); }
+    else if (c < 6) filme.apagar();
+    else { if (marcar('filme', 15.4)) { filme.recomecar(); deixa('abertura'); } filme.passar(t, dt); if (marcar('acorde' + Math.floor(rito.t / 6), 24)) deixa('acorde', ++plano); }
+  }
+
   p.aoQuadro = (t, dt) => {
     let mexeu = false;
     ids.forEach((id, i) => {
@@ -352,11 +431,13 @@ export async function sala(alvo, op) {
       if (Math.abs(altura[i] - quer) > .002) { altura[i] += (quer - altura[i]) * (parado ? 1 : Math.min(1, dt * 12)); mexeu = true; }
     });
     if (mexeu) pintar();
-    const quer = vista ? 1 : 0;
-    if (Math.abs(escuro - quer) > .004) {
-      escuro += (quer - escuro) * (parado ? 1 : Math.min(1, dt * 2.6)); mexeu = true;
-      luzes();
-    }
+    const anda = !parado && !pausado;
+    if (anda) { tempo.value = t; if (rito) conduzir(t, dt); else if (vista) filme.passar(t, dt); mexeu = true; }
+    const quer = !vista ? 0 : rito && anda && rito.t < 2.4 ? .3 : 1;
+    if (Math.abs(escuro - quer) > .004) { escuro += (quer - escuro) * (parado ? 1 : Math.min(1, dt * (rito ? 1.1 : 2.2))); mexeu = true; }
+    if (Math.abs(abertura - abrir) > .001) { abertura += Math.sign(abrir - abertura) * Math.min(Math.abs(abrir - abertura), parado ? 1 : dt / (abrir ? 3.4 : 1.6)); puxar(); mexeu = true; }
+    if (filme.iluminar(dt, parado)) mexeu = true;
+    if (mexeu) luzes();
     const fov = destino(camera.aspect);
     if (voo) {
       voo.k = Math.min(1, voo.k + dt / 1.5);
@@ -365,14 +446,16 @@ export async function sala(alvo, op) {
       miraAtual.lerpVectors(voo.alvo, mira, k); camera.fov = voo.fov + (fov - voo.fov) * k;
       if (voo.k === 1) voo = null;
       mexeu = true;
-    } else { camera.position.copy(pos); miraAtual.copy(mira); camera.fov = fov; }
+    } else {
+      camera.position.copy(pos); miraAtual.copy(mira); camera.fov = fov;
+      if (vista && anda) { camera.position.y += Math.sin(t * 1.15) * .004; miraAtual.y += Math.sin(t * .31) * .012; miraAtual.x += Math.sin(t * .23) * .02; } // respiração
+    }
     camera.lookAt(miraAtual); camera.updateProjectionMatrix();
-    if (!parado && !pausado) { reflexo.intensity = (vista ? 75 : 45) + Math.sin(t * 2.3) * 7 + Math.sin(t * 5.1) * 4; mexeu = true; }
     return mexeu;
   };
 
   // arrastar gira; toque curto escolhe a poltrona
-  const el = p.r.domElement, raio = new THREE.Raycaster(), rato = new THREE.Vector2();
+  const el = r.domElement, raio = new THREE.Raycaster(), rato = new THREE.Vector2();
   let toque = null;
   const alvoEm = e => {
     const c = el.getBoundingClientRect();
@@ -401,12 +484,20 @@ export async function sala(alvo, op) {
   el.addEventListener('pointerup', soltar); el.addEventListener('pointercancel', soltar);
 
   p.iniciar();
+  const sentar = id => { if (id === vista) return; vista = id; filme.parar(); pintar(); voar(); op.aoMudarVista?.(id); };
   return {
     atualizar: pintar,
     vista: () => vista,
-    pausar(v) { pausado = v; },
-    sentar(id) { if (id === vista) return; vista = id; pintar(); voar(); op.aoMudarVista?.(id); },
-    geral() { if (!vista) return; vista = null; pintar(); voar(); op.aoMudarVista?.(null); },
-    destruir() { espelho?.dispose(); p.destruir(); }
+    pausar(v) { pausado = v; audio?.ligar(comSom && !v); },
+    sentar,
+    geral() { if (!vista) return; vista = null; filme.parar(); pintar(); voar(); op.aoMudarVista?.(null); },
+    /** Começa (ou encerra) a sessão completa, vista da poltrona dada. */
+    sessao(id) {
+      if (!id) { rito = null; abrir = 1; filme.parar(); audio?.calar(); p.sujo = true; return; }
+      sentar(id); rito = parado ? null : {t: 0, feitas: new Set()}; plano = -1; p.sujo = true;
+    },
+    /** Precisa vir de um toque da pessoa: é a regra dos navegadores. Devolve se há som. */
+    som(v) { comSom = v; if (v) audio ??= som(); audio?.ligar(v); return !!audio; },
+    destruir() { audio?.destruir(); filme.destruir(); espelho?.dispose(); p.destruir(); }
   };
 }

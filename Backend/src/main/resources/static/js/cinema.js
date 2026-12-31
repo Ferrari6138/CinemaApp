@@ -106,7 +106,7 @@ const Cinema = (() => {
     // em pé, a cena encolhe para uma faixa quando a pessoa rola até o mapa, e um botão a traz de volta
     const palco = um('.palco'), ampliar = um('[data-ampliar]');
     const encolher = () => {
-      if (!palco.isConnected) return;
+      if (!palco.isConnected || palco.classList.contains('imersivo')) return;
       const grande = palco.classList.contains('grande'), topo = parseFloat(getComputedStyle(palco).top);
       palco.classList.toggle('mini', !grande && topo < 0 && palco.getBoundingClientRect().top <= topo + 2);
     };
@@ -143,23 +143,61 @@ const Cinema = (() => {
     area.classList.add('carregando');
     try { await carregarCenas(); } catch { raiz.classList.add('sem-cena'); return; }
 
+    // a sessão em tela cheia: a cortina fecha, as luzes baixam e o filme começa, vistos da poltrona escolhida
+    function viver(tres, semPlaca) {
+      const entrar = um('[data-viver]'), botaoSom = um('[data-som]'), sair = um('[data-sair]');
+      let dentro = false, semEscolha = false, relogio = 0, parados = [];
+      const mostrarBotoes = () => { palco.classList.remove('quieto'); clearTimeout(relogio); if (dentro) relogio = setTimeout(() => palco.classList.add('quieto'), 4000); };
+      const som = v => { const ha = tres.som(v); botaoSom.hidden = !dentro || !ha; botaoSom.textContent = v ? 'Desligar o som' : 'Ligar o som'; botaoSom.dataset.ligado = v ? '1' : ''; };
+      function trocar(v) {
+        dentro = v; palco.classList.toggle('imersivo', v); palco.classList.remove('mini', 'quieto');
+        entrar.hidden = v; sair.hidden = !v;
+        // com a tela cheia, o teclado e o leitor de tela não passeiam pela página que ficou atrás
+        if (v) for (let e = palco; e !== document.body; e = e.parentElement) for (const i of e.parentElement.children) { if (i !== e && !i.inert) { i.inert = true; parados.push(i); } }
+        else { parados.forEach(i => { i.inert = false; }); parados = []; }
+      }
+      entrar.addEventListener('click', () => {
+        if (semPlaca()) return;
+        const livres = ids.filter(a => !especiais.has(a));
+        semEscolha = !cena.vista() && !escolhidos.size;
+        const id = cena.vista() ?? ordenar().at(-1) ?? Cine3D.melhores(livres, ocupados, 1)?.[0] ?? ids[ids.length >> 1];
+        trocar(true); tres.sessao(id); som(true); ler(id); verSala.hidden = true; mostrarBotoes(); sair.focus();
+        palco.requestFullscreen?.().catch(() => {}); // onde não existe, como no iPhone, a cena ocupa a página
+      });
+      const encerrar = () => {
+        if (!dentro) return;
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        som(false); trocar(false); botaoSom.hidden = true; tres.sessao(null);
+        if (semEscolha) cena.geral();
+        ler(cena.vista()); clearTimeout(relogio); encolher(); entrar.focus({preventScroll: true});
+      };
+      sair.addEventListener('click', encerrar);
+      botaoSom.addEventListener('click', () => som(!botaoSom.dataset.ligado));
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') encerrar(); else if (dentro) mostrarBotoes(); });
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) encerrar(); });
+      palco.addEventListener('pointermove', mostrarBotoes); palco.addEventListener('pointerdown', mostrarBotoes);
+      sairDaSessao = encerrar;
+      entrar.hidden = false;
+    }
+
     // a sala em 3D e o desenho plano, que entra quando não há WebGL ou a placa de vídeo derruba a cena
-    let tres = null, plana = null, querPlana = false;
+    let tres = null, plana = null, querPlana = false, sairDaSessao = () => {};
     const usar = nova => { const v = cena.vista(); cena = nova; if (v !== nova.vista()) v ? nova.sentar(v) : nova.geral(); nova.atualizar(); ler(v); };
     async function mostrarPlana() {
-      querPlana = true;
+      querPlana = true; sairDaSessao(); um('[data-viver]').hidden = true;
       plana ??= await Cine3D.salaPlana(area, op);
       area.classList.remove('carregando');
       // a placa pode ter voltado enquanto o desenho era preparado
       if (querPlana) usar(plana); else { plana?.destruir(); plana = null; }
     }
-    async function voltarAo3d() { querPlana = false; usar(tres); plana?.destruir(); plana = null; }
+    async function voltarAo3d() { querPlana = false; um('[data-viver]').hidden = false; usar(tres); plana?.destruir(); plana = null; }
     if (com3d()) {
       try {
         tres = await Cine3D.sala(area, Object.assign(op, {aoPerder: mostrarPlana, aoVoltar: voltarAo3d}));
         area.classList.remove('carregando');
         if (!querPlana) usar(tres);
         pausa(um('[data-pausar]'), () => tres);
+        viver(tres, () => querPlana);
         return;
       } catch (e) { console.warn('Sala 3D indisponível', e); }
     }
