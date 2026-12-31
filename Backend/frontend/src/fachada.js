@@ -1,25 +1,68 @@
 import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, carregarFonte} from './base.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import * as T from './texturas.js';
 
+/** Calçada portuguesa em ondas: cada pedrinha tem o seu tom, e o rejunte é mais fundo. Devolve cor e relevo. */
 function calcada() {
-  // calçada portuguesa em ondas
-  const [c, g] = tela(512, 512);
-  g.fillStyle = '#efe6da'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#2b2433';
-  for (let k = -1; k < 5; k++) {
-    g.beginPath();
-    for (let x = 0; x <= 512; x += 4) g.lineTo(x, k * 128 + Math.sin(x / 512 * Math.PI * 4) * 38);
-    for (let x = 512; x >= 0; x -= 4) g.lineTo(x, k * 128 + 62 + Math.sin(x / 512 * Math.PI * 4) * 38);
-    g.fill();
+  const N = 512, P = 40, cor = [], alto = [];
+  const pedra = (u, v) => {
+    const y = v * P, j = Math.floor(y), x = u * P + (T.acaso(j, 5) - .5) * .5, i = Math.floor(x), a = T.acaso((i + P) % P, j);
+    const borda = Math.min(x - i, 1 - x + i, y - j, 1 - y + j), junta = Math.min(1, borda * 7), cx = (i + .5) / P, cy = (j + .5) / P;
+    const k = cy * 4 - Math.sin(cx * Math.PI * 4) * .3, preta = k - Math.floor(k) < .5;
+    return [preta, a, junta];
+  };
+  const c = T.pontos(N, N, (u, v) => { const [preta, a, junta] = pedra(u, v), k = (.35 + .65 * junta) * (.8 + a * .3); return (preta ? [.17, .15, .2] : [.86, .8, .73]).map(q => Math.min(1, q * k)); });
+  const b = T.pontos(N, N, (u, v) => { const [, a, junta] = pedra(u, v); return junta * (.7 + a * .3); });
+  const t = textura(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return [t, T.relevo(b)];
+}
+
+/** Céu do fim da tarde, com nuvens acesas por baixo pelo sol que já se pôs. */
+function ceuDaTarde() {
+  const faixas = [[0, [13, 58, 78]], [.4, [52, 128, 138]], [.62, [214, 168, 138]], [.8, [250, 158, 112]], [1, [236, 112, 92]]];
+  const c = T.pontos(1024, 512, (u, v) => {
+    const n = faixas.findIndex(f => f[0] >= v) || 1, [a, x] = faixas[n - 1], [b, y] = faixas[n], k = (v - a) / (b - a), base = x.map((q, i) => q + (y[i] - q) * k);
+    const densa = T.ruido(u * 1.5, v * 4.2) * .65 + T.ruido(u * 4 + .3, v * 11) * .35, nuvem = Math.max(0, Math.min(1, (densa - .47) * 5)) * Math.min(1, v * 2.2);
+    const embaixo = Math.max(0, Math.min(1, (densa - T.ruido(u * 1.5, v * 4.2 + .05)) * 5 + .55)), luz = [255, 176 + 30 * embaixo, 150 + 25 * embaixo], sombra = [118, 112, 138];
+    return base.map((q, i) => (q + ((sombra[i] + (luz[i] - sombra[i]) * embaixo) - q) * nuvem * .8) / 255);
+  });
+  return textura(c);
+}
+
+/** Prédio ao longe: concreto na bruma, com algumas janelas acesas. */
+function predio(semente) {
+  const [c, g] = tela(128, 256), acesas = ['#ffd48a', '#ffe7b8', '#ffc06a'];
+  const d = g.createLinearGradient(0, 0, 0, 256); d.addColorStop(0, '#2d6f7c'); d.addColorStop(1, '#a98a86'); g.fillStyle = d; g.fillRect(0, 0, 128, 256);
+  for (let y = 0; y < 16; y++) {
+    g.fillStyle = 'rgba(8,38,48,.2)'; g.fillRect(0, y * 16 + 14, 128, 2);
+    for (let x = 0; x < 8; x++) { const a = T.acaso(x + semente * 13, y + semente * 7); g.fillStyle = a > .74 ? acesas[a * 97 % 3 | 0] : `rgba(10,42,54,${.35 + a * .3})`; g.fillRect(x * 16 + 4, y * 16 + 4, 8, 8); if (a > .74 && a < .87) { g.fillStyle = 'rgba(120,60,30,.35)'; g.fillRect(x * 16 + 4, y * 16 + 4, 4, 8); } }
   }
-  g.strokeStyle = 'rgba(120,100,110,.22)'; g.lineWidth = 1;
-  for (let i = 0; i < 512; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
-  const t = textura(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  return textura(c);
+}
+
+/** Cacho de flores de ipê, com o fundo transparente. */
+function cacho() {
+  const [c, g] = tela(256, 256);
+  for (let i = 0; i < 95; i++) {
+    const a = i * 2.4, d = Math.sqrt(T.acaso(i, 1)) * 98, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, t = 13 + T.acaso(i, 2) * 9, k = i / 95;
+    for (let p = 0; p < 5; p++) {
+      const b = p * 1.257 + a; g.fillStyle = `hsl(${40 + T.acaso(i, 3) * 8} 100% ${38 + k * 24 + p * 1.5}%)`;
+      g.beginPath(); g.ellipse(x + Math.cos(b) * t * .5, y + Math.sin(b) * t * .5, t * .52, t * .36, b, 0, 7); g.fill();
+    }
+    g.fillStyle = '#b8670c'; g.beginPath(); g.arc(x, y, t * .15, 0, 7); g.fill();
+  }
+  return textura(c);
 }
 
 function letreiro(l, a) {
   const [c, g] = tela(l, a), t = textura(c);
   return {t, escreva(cima, baixo) {
-    g.fillStyle = '#fffdf6'; g.fillRect(0, 0, l, a);
-    g.fillStyle = '#e4d9c8'; for (let y = a * .1; y < a; y += a * .2) g.fillRect(0, y, l, 3);
+    // acrílico leitoso, mais claro onde ficam as lâmpadas de dentro, com trilhos para encaixar as letras
+    g.fillStyle = '#fff3d6'; g.fillRect(0, 0, l, a);
+    for (let i = 0; i < 5; i++) { const x = l * (i + .5) / 5, d = g.createRadialGradient(x, a / 2, 0, x, a / 2, l * .16); d.addColorStop(0, 'rgba(255,255,250,.95)'); d.addColorStop(1, 'rgba(255,255,250,0)'); g.fillStyle = d; g.fillRect(0, 0, l, a); }
+    for (let y = a * .1; y < a; y += a * .2) { g.fillStyle = 'rgba(120,84,50,.4)'; g.fillRect(0, y, l, 3); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(0, y + 3, l, 2); }
+    g.fillStyle = 'rgba(120,84,50,.22)'; for (let x = l / 4; x < l - 9; x += l / 4) g.fillRect(x, 0, 3, a);
+    escrever(g, cima, l / 2 + 4, a * .58 + 5, l * .92, a * .58, 'rgba(90,50,30,.28)');
     escrever(g, cima, l / 2, a * .58, l * .92, a * .58, '#1c1326');
     escrever(g, baixo, l / 2, a * .9, l * .92, a * .26, '#c2270f');
     t.needsUpdate = true;
@@ -29,116 +72,209 @@ function letreiro(l, a) {
 /** Fachada de um cinema de rua. op: {filmes: [{id, titulo, imagem, horario}], aoAbrir(id)} */
 export async function fachada(alvo, op) {
   await carregarFonte();
-  const p = palco(alvo, 40, {...op, nome: 'fachada'}), {cena, camera, r} = p, parado = semMovimento(), filmes = op.filmes;
+  const p = palco(alvo, 40, {...op, nome: 'fachada', exposicao: 1.05}), {cena, camera, r} = p, parado = semMovimento(), filmes = op.filmes;
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
-  const lambert = (cor, extra) => new THREE.MeshLambertMaterial({color: cor, ...extra}), basico = (cor, extra) => new THREE.MeshBasicMaterial({color: cor, ...extra});
-  const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = !(m.isMeshBasicMaterial); cena.add(o); return o; };
+
+  // cada material físico tem o seu par simples, para aparelhos que não dão conta
+  const pares = new Map();
+  let fisicos = !((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2);
+  const material = (cor, aspero = .8, {metal = 0, map = null, relevo = null, forca = 1, ...extra} = {}) => {
+    const rico = new THREE.MeshStandardMaterial({color: cor, roughness: aspero, metalness: metal, map, bumpMap: relevo, bumpScale: forca, ...extra}), leve = new THREE.MeshLambertMaterial({color: cor, map, ...extra});
+    pares.set(rico, leve); pares.set(leve, rico);
+    return fisicos ? rico : leve;
+  };
+  const trocarMateriais = () => { cena.traverse(o => { if (pares.has(o.material)) o.material = pares.get(o.material); }); fisicos = !fisicos; r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples'; p.sujo = true; };
+  p.simplificar = () => { if (!fisicos) return null; trocarMateriais(); return trocarMateriais; };
+  r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples';
+  // o que tem luz própria não passa pela curva do filme: a cor do cartaz é a cor do cartaz
+  const basico = (cor, extra) => new THREE.MeshBasicMaterial({color: cor, toneMapped: false, ...extra});
+  const soma = (cor, map, opacity = 1) => basico(cor, {map, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false});
+  const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = !m.isMeshBasicMaterial; cena.add(o); return o; };
   const caixa = (l, a, f, m, x, y, z) => add(new THREE.BoxGeometry(l, a, f), m, x, y, z);
+  const luzRedonda = T.brilho(), leque = T.facho();
+  const luzEm = (l, a, m, x, y, z, deitada) => { const g = new THREE.PlaneGeometry(l, a); if (deitada) g.rotateX(-Math.PI / 2); return add(g, m, x, y, z); };
 
-  // céu de fim de tarde
-  const [ceu, gc] = tela(16, 512), grad = gc.createLinearGradient(0, 0, 0, 512);
-  [[0, '#135e73'], [.45, '#4b9a9b'], [.72, '#f7c58c'], [.9, '#f79a74']].forEach(([k, c]) => grad.addColorStop(k, c));
-  gc.fillStyle = grad; gc.fillRect(0, 0, 16, 512); cena.background = textura(ceu);
-  [[-15, 11, '#2f7480'], [-11.6, 14, '#3a8289'], [11.4, 12.5, '#3a8289'], [15, 9.5, '#2f7480'], [19, 13, '#2a6a77'], [-19.5, 9, '#2a6a77']].forEach(([x, a, c], i) => {
-    add(new THREE.BoxGeometry(3.4, a, 2), basico(c), x, a / 2, -7);
-    for (let j = 0; j < 14; j++) if ((i * 5 + j * 7) % 3) add(new THREE.PlaneGeometry(.36, .5), basico('#ffd98a'), x - 1.1 + (j % 3) * 1.1, 2.6 + (j / 3 | 0) * 1.7, -5.98);
+  // céu e cidade
+  cena.background = ceuDaTarde();
+  const refletir = () => {
+    const mini = new THREE.Scene(), pm = new THREE.PMREMGenerator(r), bola = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 12), new THREE.MeshBasicMaterial({map: cena.background, side: THREE.BackSide})), chao = new THREE.Mesh(new THREE.CircleGeometry(19, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({color: '#4a3d48'}));
+    chao.position.y = -2; mini.add(bola, chao); cena.environment = pm.fromScene(mini, .04).texture; cena.environmentIntensity = .55; pm.dispose(); bola.geometry.dispose(); chao.geometry.dispose();
+  };
+  refletir(); p.aoRefazer = () => { refletir(); p.sujo = true; };
+  const cidade = [0, 1, 2].map(i => basico('#ffffff', {map: predio(i)}));
+  [[-15, 11], [-11.6, 14], [11.4, 12.5], [15, 9.5], [19, 13], [-19.5, 9], [-23, 12], [23, 10.5]].forEach(([x, a], i) => {
+    add(new THREE.BoxGeometry(3.4, a, 2), cidade[i % 3], x, a / 2, -7 - i % 2);
+    if (i % 3 === 0) add(new THREE.CylinderGeometry(.03, .03, 1.8, 5), basico('#27515c'), x, a + .9, -7);
   });
+  luzEm(60, 9, soma('#ff9f78', luzRedonda, .4), 0, 1.5, -5.6);
 
-  // prédio
-  const rosa = lambert(COR.rosa), claro = lambert('#fff0e6'), verde = lambert(COR.verde), vermelho = lambert(COR.vermelho);
-  caixa(20, 7.4, 2, rosa, 0, 3.7, -1); caixa(20.4, .35, 2.3, claro, 0, 7.5, -1);
+  // prédio, com um vão de verdade na entrada
+  const reboco = T.relevo(T.pontos(256, 256, (u, v) => T.ruido(u * 3, v * 3) * .5 + T.acaso(u * 256 | 0, v * 256 | 0) * .35)), usada = T.parede(1, 1);
+  const rosa = material(COR.rosa, .92, {map: usada, relevo: reboco, forca: 1.4}), claro = material('#fff0e6', .8, {map: usada, relevo: reboco, forca: .6}), verde = material('#0c5a4d', .28), vermelho = material('#c4230f', .32, {metal: .15}), latao = material('#e2ac48', .36, {metal: .55});
+  for (const s of [-1, 1]) caixa(6.8, 7.4, 2, rosa, s * 6.6, 3.7, -1);
+  caixa(6.4, 4.25, 2, rosa, 0, 5.275, -1); caixa(20.4, .35, 2.3, claro, 0, 7.5, -1); caixa(20.2, .12, 2.15, claro, 0, 7.2, -1);
   caixa(11, 1.5, 1.8, rosa, 0, 8.3, -1); caixa(11.3, .25, 2, claro, 0, 9.1, -1);
   caixa(6.4, 1.3, 1.6, rosa, 0, 9.8, -1); caixa(6.7, .25, 1.8, claro, 0, 10.5, -1);
-  for (let i = -3; i <= 3; i++) caixa(.26, 5.6 - Math.abs(i) * .5, .5, claro, i * .72, 8.2 - Math.abs(i) * .25, .1);
-  caixa(20, 1, 2.1, verde, 0, .5, -.96);
+  for (let i = -3; i <= 3; i++) { caixa(.26, 5.6 - Math.abs(i) * .5, .5, claro, i * .72, 8.2 - Math.abs(i) * .25, .1); caixa(.12, 5.6 - Math.abs(i) * .5, .56, claro, i * .72, 8.24 - Math.abs(i) * .25, .1); }
+  for (const s of [-1, 1]) {
+    caixa(6.8, 1, 2.1, verde, s * 6.6, .5, -.96); caixa(6.84, .07, 2.16, latao, s * 6.6, 1.03, -.96);
+    for (let i = 1; i < 6; i++) caixa(.03, .96, .02, material('#06352d', .4), s * 3.2 + s * i * 1.13, .5, .095);
+    for (let i = 0; i < 3; i++) caixa(6.7, .05, .06, claro, s * 6.6, 6.6 + i * .16, .02);
+  }
+  // janelas redondas, acesas por dentro
+  const [cj, gj] = tela(128, 128), gd = gj.createRadialGradient(64, 78, 6, 64, 64, 66); gd.addColorStop(0, '#fff2c4'); gd.addColorStop(.6, '#ffc873'); gd.addColorStop(1, '#b96a2e'); gj.fillStyle = gd; gj.fillRect(0, 0, 128, 128);
+  gj.fillStyle = 'rgba(150,60,40,.5)'; gj.fillRect(0, 0, 26, 128); gj.fillRect(102, 0, 26, 128);
+  const janela = basico('#ffffff', {map: textura(cj)}), halo = soma('#ffa95c', luzRedonda, .55);
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
     const x = s * (4.6 + i * 2.15);
-    const j = add(new THREE.CylinderGeometry(.62, .62, .1, 28).rotateX(Math.PI / 2), claro, x, 5.7, .03); j.castShadow = false;
-    add(new THREE.CircleGeometry(.48, 28), basico('#ffdc8e'), x, 5.7, .09);
-    caixa(.96, .06, .04, claro, x, 5.7, .11); caixa(.06, .96, .04, claro, x, 5.7, .11);
+    add(new THREE.TorusGeometry(.54, .09, 8, 32), claro, x, 5.7, .04); add(new THREE.CircleGeometry(.5, 32), janela, x, 5.7, .02);
+    caixa(.96, .05, .05, claro, x, 5.7, .05); caixa(.05, .96, .05, claro, x, 5.7, .05); luzEm(2.2, 2.2, halo, x, 5.7, .12);
+  }
+  // luz rasante subindo pela parede
+  const subindo = soma('#ff9d5a', leque, .5);
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) luzEm(1.9, 3.1, subindo, s * (3.55 + i * 2.15), 5.55, .015);
+  const nasAletas = soma('#ffb978', leque, .75);
+  for (let i = -3; i < 3; i++) luzEm(.95, 4.4, nasAletas, (i + .5) * .72, 7.25, .02);
+  for (const s of [-1, 1]) luzEm(2.6, 1.9, subindo, s * 3.9, 8.45, -.08);
+
+  // saguão: piso, balcão da pipoca, cartazes e lustre, vistos pelas portas de vidro
+  const [cs, gs] = tela(512, 256);
+  { const d = gs.createLinearGradient(0, 0, 0, 256); d.addColorStop(0, '#ffdf9e'); d.addColorStop(.6, '#d98d4b'); d.addColorStop(1, '#7c3a22'); gs.fillStyle = d; gs.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 17; i++) { gs.fillStyle = 'rgba(90,30,16,.28)'; gs.fillRect(i * 32, 0, 3, 256); }
+    for (const x of [26, 422]) { gs.fillStyle = '#8f1509'; gs.fillRect(x, 60, 64, 196); gs.fillStyle = '#5c0c06'; for (let i = 0; i < 6; i++) gs.fillRect(x + i * 11, 60, 4, 196); }
+    gs.fillStyle = '#0c4f44'; gs.fillRect(130, 68, 252, 76); [0, 1, 2, 3].forEach(i => { gs.fillStyle = '#ffeec2'; gs.fillRect(140 + i * 60, 78, 52, 56); gs.fillStyle = '#b5432b'; for (let k = 0; k < 4; k++) gs.fillRect(146 + i * 60, 90 + k * 10, 26 + k * 5 % 14, 4); });
+  }
+  add(new THREE.PlaneGeometry(6.4, 3.15), basico('#ffffff', {map: textura(cs)}), 0, 1.575, -3.4);
+  add(new THREE.PlaneGeometry(6.4, 3.6).rotateX(-Math.PI / 2), basico('#8c2a1a'), 0, .01, -1.6); luzEm(6, 3.4, soma('#ff9e58', luzRedonda, .6), 0, .02, -1.6, true);
+  add(new THREE.PlaneGeometry(6.4, 3.6).rotateX(Math.PI / 2), basico('#f3c07a'), 0, 3.14, -1.6);
+  for (const s of [-1, 1]) add(new THREE.PlaneGeometry(3.6, 3.15).rotateY(-s * Math.PI / 2), basico('#c98048'), s * 3.19, 1.575, -1.6);
+  add(new THREE.BoxGeometry(2.6, .95, .5), basico('#a3240f'), 0, .48, -2.7); add(new THREE.BoxGeometry(2.7, .06, .6), basico('#ffd27d'), 0, .98, -2.7);
+  for (const s of [-1, 1]) { add(new THREE.BoxGeometry(.6, .7, .4), basico('#ffe9ad'), s * .85, 1.36, -2.75); add(new THREE.BoxGeometry(.66, .12, .46), basico('#c4230f'), s * .85, 1.75, -2.75); }
+  add(new THREE.SphereGeometry(.24, 14, 10), basico('#fff3cf'), -1.55, 2.6, -1.7); add(new THREE.SphereGeometry(.24, 14, 10), basico('#fff3cf'), 1.55, 2.6, -1.7);
+  for (const x of [-1.55, 1.55]) luzEm(2, 2, soma('#ffb866', luzRedonda, .8), x, 2.6, -1.4);
+
+  // portas de vidro com moldura verde
+  const vidraca = fisicos ? new THREE.MeshStandardMaterial({color: '#ffd9a0', roughness: .06, metalness: .2, transparent: true, opacity: .16, depthWrite: false}) : basico('#ffd9a0', {transparent: true, opacity: .1, depthWrite: false});
+  caixa(6.5, .16, .24, verde, 0, 2.86, .06); caixa(6.6, .08, .3, latao, 0, 3.0, .06);
+  for (const s of [-1, 1]) {
+    caixa(.14, 2.9, .24, verde, s * 3.18, 1.45, .06);
+    for (let i = 0; i < 2; i++) {
+      const x = s * (1.5 + i * 1.12);
+      for (const k of [-1, 1]) caixa(.13, 2.72, .1, verde, x + k * .47, 1.4, .1);
+      caixa(.82, .13, .1, verde, x, 2.7, .1); caixa(.82, .5, .1, verde, x, .29, .1); caixa(.8, .2, .02, latao, x, .26, .16);
+      add(new THREE.PlaneGeometry(.82, 2.1), vidraca, x, 1.59, .1);
+      add(new THREE.CylinderGeometry(.022, .022, .9, 8), latao, x - s * .4, 1.35, .22);
+    }
   }
 
-  // entrada, com portas verdes e bilheteria
-  add(new THREE.PlaneGeometry(6.4, 3.1), basico('#ffcf86'), 0, 1.6, .03);
-  for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
-    const x = s * (1.55 + i * 1.12);
-    caixa(1.04, 2.7, .12, verde, x, 1.38, .12);
-    add(new THREE.CircleGeometry(.27, 24), basico('#ffe2a6'), x, 1.95, .19);
-    caixa(.05, .7, .08, lambert(COR.amarelo), x - s * .38, 1.2, .22);
-  }
-  const cab = add(new THREE.CylinderGeometry(.78, .78, 1.05, 8), vermelho, 0, .55, .75); cab.rotation.y = Math.PI / 8;
-  const vidro = add(new THREE.CylinderGeometry(.7, .7, 1.15, 8), basico('#ffe9bd', {transparent: true, opacity: .3, depthWrite: false}), 0, 1.65, .75); vidro.rotation.y = Math.PI / 8;
-  const capa = add(new THREE.CylinderGeometry(.5, .92, .35, 8), vermelho, 0, 2.4, .75); capa.rotation.y = Math.PI / 8;
-  add(new THREE.CylinderGeometry(.16, .2, .42, 10), lambert('#3f8fa8'), 0, 1.36, .85); add(new THREE.SphereGeometry(.15, 14, 12), lambert('#8a5a3c'), 0, 1.72, .85);
-  add(new THREE.PlaneGeometry(1.1, 1.1), basico('#c97f45'), 0, 1.66, .5);
+  // bilheteria
+  const oito = (cima, baixo, a, m, y) => { const o = add(new THREE.CylinderGeometry(cima, baixo, a, 8, 1), m, 0, y, .85); o.rotation.y = Math.PI / 8; return o; };
+  vermelho.flatShading = pares.get(vermelho).flatShading = false;
+  const esmalte = material('#c4230f', .3, {metal: .15, flatShading: true}), latao8 = material('#e2ac48', .36, {metal: .55, flatShading: true});
+  oito(.8, .8, .12, latao8, .06); oito(.76, .76, .88, esmalte, .54); oito(.84, .84, .07, latao8, 1.01);
+  const redoma = oito(.72, .72, 1.12, vidraca, 1.6); redoma.castShadow = false;
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; caixa(.045, 1.14, .045, latao, Math.sin(a) * .72, 1.6, .85 + Math.cos(a) * .72).rotation.y = a; }
+  oito(.86, .86, .1, latao8, 2.2); oito(.5, .92, .3, esmalte, 2.4); oito(.14, .14, .16, latao8, 2.62);
+  // quem vende os ingressos: paletó da casa, cabelo preso e quepe
+  const pele = material('#8a5a3c', .7), paleto = material('#8f1509', .8), cabelo = material('#1c1110', .9);
+  add(new THREE.CapsuleGeometry(.17, .22, 6, 16).scale(1.15, 1, .75), paleto, 0, 1.2, .85); add(new THREE.CylinderGeometry(.05, .06, .12, 10), pele, 0, 1.48, .85);
+  add(new THREE.SphereGeometry(.12, 20, 16).scale(.92, 1.14, 1), pele, 0, 1.62, .86); add(new THREE.SphereGeometry(.128, 20, 16).scale(.96, 1.1, 1), cabelo, 0, 1.645, .835);
+  add(new THREE.CylinderGeometry(.1, .11, .07, 16), paleto, 0, 1.77, .85); luzEm(1.7, 1.7, soma('#ffc27a', luzRedonda, .4), 0, 1.75, .6);
 
   // marquise com o letreiro
   const forma = new THREE.Shape([[-3.9, 0], [3.9, 0], [3.1, 2.7], [-3.1, 2.7]].map(q => new THREE.Vector2(...q)));
-  const marq = add(new THREE.ExtrudeGeometry(forma, {depth: 1.75, bevelEnabled: false}).rotateX(Math.PI / 2), vermelho, 0, 5.05, .02); marq.receiveShadow = false;
-  const frente = letreiro(1240, 280), painel = add(new THREE.PlaneGeometry(5.9, 1.33), basico('#ffffff', {map: frente.t}), 0, 4.17, 2.74);
+  const marq = add(new THREE.ExtrudeGeometry(forma, {depth: 1.75, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 3}).rotateX(Math.PI / 2), vermelho, 0, 5.05, .02); marq.receiveShadow = false;
+  const frente = letreiro(1240, 280), painel = add(new THREE.PlaneGeometry(5.9, 1.33), basico('#ffffff', {map: frente.t}), 0, 4.17, 2.785);
+  for (const y of [3.47, 4.87]) caixa(6.05, .05, .06, latao, 0, y, 2.79);
   for (const s of [-1, 1]) {
     const lado = letreiro(560, 280); lado.escreva('CINE', 'APP'); const len = Math.hypot(.8, 2.7);
-    const o = add(new THREE.PlaneGeometry(len - .25, 1.33), basico('#ffffff', {map: lado.t}), s * 3.52, 4.17, 1.38); o.rotation.y = s * Math.atan2(2.7, .8);
+    const o = add(new THREE.PlaneGeometry(len - .25, 1.33), basico('#ffffff', {map: lado.t}), s * 3.565, 4.17, 1.4); o.rotation.y = s * Math.atan2(2.7, .8);
   }
-  add(new THREE.PlaneGeometry(6.6, 2.5).rotateX(Math.PI / 2), basico('#ffe3a3'), 0, 3.29, 1.3);
+  // o teto da marquise é forrado de lâmpadas, como nos cinemas antigos
+  const forro = tela(256, 128); forro[1].fillStyle = '#a85a26'; forro[1].fillRect(0, 0, 256, 128);
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) { const cx = x * 32 + 16, cy = y * 32 + 16, d = forro[1].createRadialGradient(cx, cy, 1, cx, cy, 20); d.addColorStop(0, '#fffbe6'); d.addColorStop(.25, '#ffdf96'); d.addColorStop(1, 'rgba(255,170,80,0)'); forro[1].fillStyle = d; forro[1].fillRect(x * 32, y * 32, 32, 32); }
+  add(new THREE.PlaneGeometry(6.4, 2.5).rotateX(Math.PI / 2), basico('#ffffff', {map: textura(forro[0])}), 0, 3.24, 1.35);
+  luzEm(10.5, 5.2, soma('#ffb067', luzRedonda, .42), 0, 4.2, 2.9); // o ar em volta do letreiro
 
-  // letreiro vertical
-  caixa(.5, 5.4, 1.5, vermelho, 7.4, 8.6, .95);
-  const [cv, gv] = tela(256, 920); gv.fillStyle = COR.vermelho; gv.fillRect(0, 0, 256, 920);
-  [...'CINE'].forEach((l, i) => escrever(gv, l, 128, 205 + i * 215, 220, 230, '#fff6df'));
-  for (const s of [-1, 1]) { const o = add(new THREE.PlaneGeometry(1.4, 5.2), basico('#ffffff', {map: textura(cv)}), 7.4 + s * .26, 8.6, .95); o.rotation.y = s * Math.PI / 2; }
-  caixa(1.5, 5.4, .4, vermelho, -7.4, 8.6, .3);
-  add(new THREE.PlaneGeometry(1.4, 5.2), basico('#ffffff', {map: textura(cv)}), -7.4, 8.6, .51);
+  // letreiros verticais, com letras de néon
+  const [cv, gv] = tela(256, 920); gv.fillStyle = '#b81d0b'; gv.fillRect(0, 0, 256, 920);
+  { const d = gv.createLinearGradient(0, 0, 256, 0); d.addColorStop(0, 'rgba(60,0,0,.4)'); d.addColorStop(.5, 'rgba(255,120,80,.18)'); d.addColorStop(1, 'rgba(60,0,0,.4)'); gv.fillStyle = d; gv.fillRect(0, 0, 256, 920); }
+  gv.shadowColor = '#ffb35c'; gv.shadowBlur = 38;
+  for (let k = 0; k < 2; k++) [...'CINE'].forEach((l, i) => escrever(gv, l, 128, 205 + i * 215, 220, 230, '#fff4d6'));
+  const neon = basico('#ffffff', {map: textura(cv)}), noAr = soma('#ff7a4a', luzRedonda, .4);
+  caixa(.5, 5.4, 1.5, vermelho, 7.4, 8.6, .95); caixa(.56, .1, 1.56, latao, 7.4, 11.32, .95); caixa(.56, .1, 1.56, latao, 7.4, 5.88, .95);
+  for (const s of [-1, 1]) { const o = add(new THREE.PlaneGeometry(1.4, 5.2), neon, 7.4 + s * .26, 8.6, .95); o.rotation.y = s * Math.PI / 2; }
+  caixa(1.5, 5.4, .4, vermelho, -7.4, 8.6, .3); caixa(1.56, .1, .46, latao, -7.4, 11.32, .3); caixa(1.56, .1, .46, latao, -7.4, 5.88, .3);
+  add(new THREE.PlaneGeometry(1.4, 5.2), neon, -7.4, 8.6, .51); luzEm(4.4, 8.6, noAr, -7.4, 8.6, .06); luzEm(3.4, 7.8, noAr, 7.4, 8.6, .06);
 
-  // lâmpadas
+  // lâmpadas, cada uma com o seu halo
   const lampadas = [];
-  for (let i = 0; i <= 26; i++) for (const y of [3.4, 4.95]) lampadas.push([-3.05 + i * 6.1 / 26, y, 2.8]);
-  for (const s of [-1, 1]) for (let i = 1; i < 11; i++) for (const y of [3.4, 4.95]) lampadas.push([s * (3.12 + i * .072), y, 2.72 - i * .245]);
+  for (let i = 0; i <= 26; i++) for (const y of [3.4, 4.95]) lampadas.push([-3.05 + i * 6.1 / 26, y, 2.84]);
+  for (const s of [-1, 1]) for (let i = 1; i < 11; i++) for (const y of [3.4, 4.95]) lampadas.push([s * (3.16 + i * .072), y, 2.76 - i * .245]);
   for (let i = 0; i <= 20; i++) for (const x of [-8.12, -6.68]) lampadas.push([x, 5.95 + i * .265, .52]);
-  const luzes = new THREE.InstancedMesh(new THREE.SphereGeometry(.058, 8, 8), basico('#ffffff'), lampadas.length), m4 = new THREE.Matrix4();
-  lampadas.forEach((l, i) => luzes.setMatrixAt(i, m4.makeTranslation(...l)));
-  const acesa = new THREE.Color('#fff0b8'), apagada = new THREE.Color('#e89a2c');
-  const piscar = t => { lampadas.forEach((_, i) => luzes.setColorAt(i, (i + (t * 7 | 0)) % 3 ? acesa : apagada)); luzes.instanceColor.needsUpdate = true; };
-  piscar(0); cena.add(luzes);
+  for (let i = 0; i < 16; i++) lampadas.push([Math.sin(i * Math.PI / 8) * .9, 2.2, .85 + Math.cos(i * Math.PI / 8) * .9]);
+  const luzes = new THREE.InstancedMesh(new THREE.SphereGeometry(.055, 8, 6), basico('#ffffff'), lampadas.length), halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(.44, .44), soma('#ffffff', luzRedonda, .8), lampadas.length), m4 = new THREE.Matrix4();
+  lampadas.forEach(([x, y, z], i) => { luzes.setMatrixAt(i, m4.makeTranslation(x, y, z)); halos.setMatrixAt(i, m4.makeTranslation(x, y, z + .06)); });
+  const acesa = new THREE.Color('#fff0b8'), apagada = new THREE.Color('#c9721c'), claraoA = new THREE.Color('#ff9f3d'), claraoB = new THREE.Color('#3d1804');
+  const piscar = t => { lampadas.forEach((_, i) => { const v = (i + (t * 7 | 0)) % 3; luzes.setColorAt(i, v ? acesa : apagada); halos.setColorAt(i, v ? claraoA : claraoB); }); luzes.instanceColor.needsUpdate = halos.instanceColor.needsUpdate = true; };
+  piscar(0); cena.add(luzes, halos);
 
-  // cartazes nas vitrines
+  // cartazes nas vitrines, com moldura de latão, vidro e luz em cima
   const vitrines = [], ordem = [4.55, -4.55, 6.75, -6.75, 8.85, -8.85];
+  const [cr, gr] = tela(128, 192); { const d = gr.createLinearGradient(0, 0, 128, 150); d.addColorStop(0, 'rgba(255,255,255,.2)'); d.addColorStop(.36, 'rgba(255,255,255,.04)'); d.addColorStop(.37, 'rgba(255,255,255,.13)'); d.addColorStop(.52, 'rgba(255,255,255,0)'); gr.fillStyle = d; gr.fillRect(0, 0, 128, 192); }
+  const vidro = basico('#ffffff', {map: textura(cr), transparent: true, depthWrite: false}), deCima = soma('#ffc88a', leque, .5), derrama = soma('#ff9d5a', luzRedonda, .3);
   await Promise.all(filmes.slice(0, 6).map(async (f, i) => {
     const t = textura(await cartaz(f)), x = ordem[i];
-    caixa(1.72, 2.5, .14, claro, x, 2.62, .07); caixa(1.9, .14, .3, vermelho, x, 3.95, .12);
-    const o = add(new THREE.PlaneGeometry(1.5, 2.25), basico('#ffffff', {map: t}), x, 2.62, .16); o.userData.id = f.id; vitrines.push(o);
+    luzEm(3, 3.8, derrama, x, 2.6, .02);
+    for (const k of [-1, 1]) { caixa(.11, 2.5, .2, latao, x + k * .81, 2.62, .1); caixa(1.73, .11, .2, latao, x, 2.62 + k * 1.2, .1); }
+    caixa(1.9, .12, .34, vermelho, x, 3.97, .16); caixa(1.5, .03, .06, basico('#fff0c4'), x, 3.9, .26);
+    const o = add(new THREE.PlaneGeometry(1.52, 2.29), basico('#ffffff', {map: t}), x, 2.62, .06); o.userData.id = f.id; vitrines.push(o);
+    luzEm(1.5, 1.3, deCima, x, 3.1, .08).rotation.z = Math.PI; add(new THREE.PlaneGeometry(1.52, 2.29), vidro, x, 2.62, .15);
   }));
   painel.userData.letreiro = true;
 
-  // rua
-  const chao = calcada(); chao.repeat.set(9, 1.5);
-  const passeio = add(new THREE.PlaneGeometry(44, 6.4).rotateX(-Math.PI / 2), lambert('#ffffff', {map: chao}), 0, 0, 3.2); passeio.castShadow = false;
-  caixa(44, .2, .25, lambert('#cfc4b8'), 0, -.1, 6.5); add(new THREE.PlaneGeometry(60, 16).rotateX(-Math.PI / 2), lambert('#3a3145'), 0, -.2, 14.5);
-  for (let i = -5; i < 6; i++) add(new THREE.PlaneGeometry(1.9, .16).rotateX(-Math.PI / 2), basico('#efd9a0'), i * 3.6, -.18, 10);
+  // rua ainda molhada: a calçada devolve a luz da entrada
+  const [pedras, juntas] = calcada(); pedras.repeat.set(11, 1.6); juntas.repeat.set(11, 1.6);
+  const passeio = add(new THREE.PlaneGeometry(44, 6.4).rotateX(-Math.PI / 2), material('#ffffff', .38, {map: pedras, relevo: juntas, forca: 1.6}), 0, 0, 3.2); passeio.castShadow = false;
+  const poca = soma('#ffa050', luzRedonda, .55), rubra = soma('#ff5a36', luzRedonda, .2);
+  luzEm(9.5, 8.5, poca, 0, .012, 1.8, true); luzEm(5.4, 11, soma('#ffc283', luzRedonda, .4), 0, .014, 2.6, true);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) luzEm(1.7, 5.4, i ? rubra : poca, s * (4.55 + i * 2.15), .013, 1.6, true);
+  caixa(44, .2, .25, material('#b9ada3', .8, {relevo: reboco}), 0, -.1, 6.5);
+  add(new THREE.PlaneGeometry(60, 16).rotateX(-Math.PI / 2), material('#2b2634', .3, {relevo: T.trama(60, 16), forca: .8}), 0, -.2, 14.5); luzEm(16, 11, poca, 0, -.19, 11, true);
+  for (let i = -5; i < 6; i++) add(new THREE.PlaneGeometry(1.9, .16).rotateX(-Math.PI / 2), basico('#d9bf86'), i * 3.6, -.18, 10);
 
-  // ipês amarelos
-  const flor = [lambert('#ffc93c'), lambert('#ffb21f'), lambert('#ffdf70')];
+  // ipês amarelos: galhos de verdade e cachos de flores recortados
+  const casca = material('#4a3029', .95, {relevo: T.trama(3, 14), forca: 3}), florido = new THREE.MeshBasicMaterial({map: cacho(), alphaTest: .45, side: THREE.DoubleSide}), flores = [], obj = new THREE.Object3D();
   for (const [x, z, k] of [[-10.6, 4, 1.05], [10.8, 4.2, 1.15]]) {
-    const t = add(new THREE.CylinderGeometry(.13, .22, 3.8, 8), lambert('#5a3b33'), x, 1.9, z); t.rotation.z = x > 0 ? .06 : -.05;
-    for (let i = 0; i < 13; i++) {
-      const a = i * 2.4, d = .35 + (i % 4) * .42;
-      const b = add(new THREE.IcosahedronGeometry((.62 + (i * 7 % 5) * .1) * k, 1), flor[i % 3], x + Math.cos(a) * d * k, 4.4 + (i % 5) * .42 * k, z + Math.sin(a) * d * k); b.material.flatShading = true;
+    const ramo = (a, b, r1) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, a.clone().lerp(b, .5).add(new THREE.Vector3((T.acaso(b.x * 9 | 0, 1) - .5) * .4, .12, (T.acaso(b.z * 9 | 0, 2) - .5) * .4)), b]), 6, r1, 6);
+    const pe = new THREE.Vector3(0, 0, 0), forca = new THREE.Vector3(x > 0 ? -.15 : .12, 3, 0), partes = [new THREE.CylinderGeometry(.13, .24, 3.05, 9).translate(0, 1.5, 0)], centro = new THREE.Vector3(0, 5.1 * k, 0);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 1 + i % 3 * .45; partes.push(ramo(forca, new THREE.Vector3(Math.cos(a) * d, 4 + i % 4 * .55, Math.sin(a) * d).multiplyScalar(k), .055)); }
+    add(mergeGeometries(partes), casca, x, pe.y, z);
+    for (let i = 0; i < 230; i++) {
+      // espalhadas por uma copa achatada, mais cheia por fora; embaixo e por dentro a luz chega menos
+      const a = i * 2.39996, h = 1 - 2 * (i + .5) / 230, raio = .55 + Math.sqrt(T.acaso(i, 21)) * .5, l = Math.sqrt(1 - h * h) * raio, onda = 1 + .22 * Math.sin(a * 3 + h * 4);
+      const q = new THREE.Vector3(Math.cos(a) * l * 2.25 * onda, h * raio * 1.5, Math.sin(a) * l * 1.9 * onda).multiplyScalar(k);
+      flores.push([x + q.x, centro.y + q.y, z + q.z, a, h, (.75 + T.acaso(i, 22) * .55) * k, Math.max(.3, .62 + .55 * (raio - .8) + .34 * h - .16 * Math.cos(a) * Math.sqrt(1 - h * h)) * (.85 + T.acaso(i, 23) * .3)]);
     }
-    caixa(1.3, .12, 1.3, lambert('#6b4a3a'), x, .03, z);
+    caixa(1.3, .12, 1.3, material('#4d3529', 1), x, .03, z);
   }
-  const N = 90, petalas = new THREE.InstancedMesh(new THREE.CircleGeometry(.07, 5), lambert('#ffcf45', {side: THREE.DoubleSide}), N), obj = new THREE.Object3D();
-  const caindo = Array.from({length: N}, (_, i) => ({x: (i % 2 ? 1 : -1) * (6.5 + (i * 37 % 50) / 9), z: 2 + (i * 53 % 40) / 9, f: (i * 29 % 100) / 100, chao: i % 3 === 0}));
+  const copa = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), florido, flores.length), tom = new THREE.Color();
+  // a luz de cada cacho já vem calculada pelo lugar dele na copa: assim ela se lê como um volume, e não como folhas soltas
+  flores.forEach(([x, y, z, a, h, t, luz], i) => { obj.position.set(x, y, z); obj.rotation.set(-h * .9 + (T.acaso(i, 31) - .5), (T.acaso(i, 32) - .5) * 2.2, a); obj.scale.setScalar(t); obj.updateMatrix(); copa.setMatrixAt(i, obj.matrix); copa.setColorAt(i, tom.setRGB(luz * 1.25, luz * 1.12, luz * .8 + .06)); });
+  copa.castShadow = true; cena.add(copa); obj.scale.setScalar(1);
+  const N = 90, petalas = new THREE.InstancedMesh(new THREE.CircleGeometry(.06, 5).scale(1, .7, 1), material('#ffc73a', .8, {side: THREE.DoubleSide}), N);
+  const caindo = Array.from({length: N}, (_, i) => ({x: (i % 2 ? 1 : -1) * (6.5 + (i * 37 % 50) / 9), z: 2 + (i * 53 % 40) / 9, f: (i * 29 % 100) / 100, chao: i % 3 !== 1}));
   const vento = t => { caindo.forEach((q, i) => {
     const k = q.chao ? 1 : (q.f + t * .06) % 1;
     obj.position.set(q.x + Math.sin(t * .8 + i) * .5 * (1 - k), .03 + (1 - k) * 5, q.z); obj.rotation.set(k === 1 ? -Math.PI / 2 : t + i, k === 1 ? 0 : i, i); obj.updateMatrix(); petalas.setMatrixAt(i, obj.matrix);
   }); petalas.instanceMatrix.needsUpdate = true; };
   vento(0); cena.add(petalas);
 
-  // luz
-  cena.add(new THREE.HemisphereLight('#ffe6d2', '#5f4a6b', 2.5));
-  const sol = new THREE.DirectionalLight('#ffd2a0', 2.1); sol.position.set(-9, 13, 15); sol.castShadow = true;
-  Object.assign(sol.shadow.camera, {left: -14, right: 14, top: 14, bottom: -6}); sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -.0006; sol.shadow.normalBias = .03; cena.add(sol);
-  const quente = new THREE.PointLight('#ffb45c', 40, 11, 1.7); quente.position.set(0, 2.9, 2.2); cena.add(quente);
+  // luz: o céu por cima, o último sol de lado e a marquise acesa
+  cena.add(new THREE.HemisphereLight('#cfe0ea', '#7a4a50', 1.5));
+  const sol = new THREE.DirectionalLight('#ffb27a', 2.2); sol.position.set(-13, 9, 15); sol.castShadow = true;
+  Object.assign(sol.shadow.camera, {left: -14, right: 14, top: 14, bottom: -6}); sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -.0006; sol.shadow.normalBias = .03; sol.shadow.radius = 5; cena.add(sol);
+  const quente = new THREE.PointLight('#ffb45c', 45, 12, 1.7); quente.position.set(0, 2.95, 2.3); cena.add(quente);
   r.shadowMap.needsUpdate = true;
 
   // letreiro troca de filme sozinho
@@ -150,6 +286,8 @@ export async function fachada(alvo, op) {
   let entrada = null, pausado = false, passeio3d = 0, alvoPasseio = 0, limite = 0, metros = 0;
   // cabe sempre a marquise com os dois cartazes vizinhos inteiros, e a calçada fica livre para os botões
   p.aoRedimensionar = asp => {
+    // o céu cobre a cena sem esticar as nuvens
+    const c = cena.background, k = asp / 2; c.repeat.set(Math.min(1, k), Math.min(1, 1 / k)); c.offset.set((1 - c.repeat.x) / 2, 0);
     const T = Math.tan(20 * Math.PI / 180), meia0 = Math.max(17.5 * T * asp, 5.65), pode = filmes.length > 2 && meia0 < 8;
     op.aoDeslizar?.(pode);
     const chao = Math.min(.42, ((op.comandos?.offsetHeight ?? 56) + 30) / alvo.clientHeight);

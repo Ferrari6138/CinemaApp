@@ -285,3 +285,31 @@ test('ingresso abre sem internet e some do aparelho ao sair da conta', async ({p
   await page.goto(ingresso);
   await expect(page.locator('h1')).toHaveText('Sem internet');
 });
+
+test('viver a sessão: enche a tela, prende o teclado e volta sem escolher poltrona', async ({page}) => {
+  test.setTimeout(180_000);
+  await page.goto('/reservas/sessao/1');
+  const entrar = page.locator('[data-viver]'), sair = page.locator('[data-sair]'), palco = page.locator('.palco');
+  await expect(entrar).toBeVisible({timeout: 60_000});
+  await expect(sair).toBeHidden();
+  await entrar.click();
+  await expect(sair).toBeFocused();
+  const [cena, janela] = await page.evaluate(() => { const c = document.querySelector('.palco').getBoundingClientRect(); return [[c.left, c.top, c.width, c.height], [0, 0, innerWidth, innerHeight]]; });
+  cena.forEach((v, i) => expect(Math.abs(v - janela[i])).toBeLessThan(2));
+  await toques(page, 'viver a sessão'); await semSobra(page, 'viver a sessão');
+  expect(await page.evaluate(() => !!document.querySelector('[data-seat]').closest('[inert]')), 'o mapa atrás da cena não recebe foco').toBe(true);
+  await page.keyboard.press('Escape');
+  // o primeiro Esc pode ser gasto pelo navegador para sair da tela cheia; a página acompanha
+  await expect(palco).not.toHaveClass(/imersivo/);
+  await expect(entrar).toBeFocused();
+  expect(await page.locator('[inert]').count()).toBe(0);
+  expect(await page.locator('.escolhido').count()).toBe(0);
+  await page.locator('[data-seat=E4]').click(); // o mapa segue funcionando
+});
+
+test('sem WebGL não se oferece viver a sessão', async ({page}) => {
+  await semWebGL(page);
+  await page.goto('/reservas/sessao/1');
+  await expect(page.locator('.cena canvas')).toBeVisible({timeout: 60_000});
+  await expect(page.locator('[data-viver]')).toBeHidden();
+});

@@ -12,6 +12,7 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 
 - Ver a programação por dia, gênero e nome, sem precisar de conta
 - Sentar virtualmente em qualquer poltrona e ver a tela daquele lugar, com a distância em metros
+- Viver a sessão em tela cheia: a cortina fecha, as luzes baixam, a contagem aparece e o filme começa, com som
 - Pedir os melhores lugares juntos para o grupo ou pintar a sala pela qualidade da vista
 - Saber se a sessão é dublada, legendada ou com áudio original
 - Reservar lugar de cadeirante e acompanhante, com símbolo e nome no mapa e no 3D
@@ -51,6 +52,7 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 | Celular fraco ou sem 3D | A cena perde resolução e materiais aos poucos para manter a fluidez. Sem WebGL, ou se a placa de vídeo cair, um desenho plano da mesma sala assume sem perder a escolha. |
 | Sinal fraco na porta do cinema | Um service worker guarda só os ingressos abertos. A rede vem sempre primeiro, e sair da conta apaga as cópias. |
 | Título de filme que vira fórmula no Excel | A planilha neutraliza textos que começam com `=`, `+`, `-` ou `@`. |
+| Realismo sem pesar | Tecido, madeira, carpete, céu e som são criados por código no próprio aparelho, sem baixar fotos nem gravações. Cada cena fica abaixo de 80 mil triângulos por quadro, e um teste confere a sala. |
 | Mudar o banco sem perder dados | Migrações com Flyway, que também adotam bancos criados antes dele. O Hibernate só confere o esquema. |
 | Lugar acessível para quem precisa | A pessoa confirma que o grupo precisa do lugar, e o servidor recusa a reserva sem isso. A confirmação não é guardada. |
 | 3D para todo mundo | O mapa comum da sala funciona por teclado e leitor de tela. O 3D respeita a preferência por menos movimento e tem botão de pausa. |
@@ -98,7 +100,7 @@ cd Backend/e2e && npm ci && npx playwright install && npx playwright test
 
 ### Banco de dados
 
-O esquema fica em `Backend/src/main/resources/db/migration`. Para mudá-lo, crie o próximo arquivo (`V6__descricao.sql`) e nunca edite um que já foi publicado.
+O esquema fica em `Backend/src/main/resources/db/migration`. Para mudá-lo, crie o próximo arquivo (`V8__descricao.sql`) e nunca edite um que já foi publicado.
 
 ### Cenas em 3D
 

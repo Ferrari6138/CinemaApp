@@ -1,7 +1,8 @@
 import {THREE, tela, textura} from './base.js';
 
 // Tudo é desenhado aqui, na hora: nenhuma foto para baixar, e nada de outro site.
-const acaso = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
+/** Número de 0 a 1 que parece sorteado, mas é sempre o mesmo para o mesmo ponto. */
+export const acaso = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
 const LADO = 256;
 let nuvem = null;
 
