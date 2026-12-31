@@ -23,6 +23,10 @@ public class DataInitializer {
     @Value("${app.senha-inicial.cliente}")
     private String senhaCliente;
 
+    private static Genero genero(GeneroRepository generos, String nome) {
+        return generos.findByNomeIgnoreCase(nome).orElseGet(() -> generos.save(new Genero(nome)));
+    }
+
     @Bean
     CommandLineRunner initDatabase(UsuarioRepository usuarioRepository,
                                    GeneroRepository generoRepository,
@@ -73,29 +77,26 @@ public class DataInitializer {
                 System.out.println("Usuários iniciais criados: admin@cinema.com e cliente@cinema.com");
             }
 
-            // Criar gêneros padrão
-            List<String> generosPadrao = Arrays.asList(
-                "Ação", "Aventura", "Animação", "Comédia", "Drama",
-                "Fantasia", "Ficção Científica", "Horror", "Romance",
-                "Suspense", "Terror", "Thriller", "Documentário"
-            );
-            for (String nome : generosPadrao) {
-                if (!generoRepository.existsByNome(nome)) {
+            // Gêneros padrão, só em um banco novo: depois disso, a lista é de quem administra
+            if (generoRepository.count() == 0) {
+                for (String nome : List.of("Ação", "Aventura", "Animação", "Comédia", "Drama",
+                        "Fantasia", "Ficção Científica", "Horror", "Romance",
+                        "Suspense", "Terror", "Thriller", "Documentário")) {
                     generoRepository.save(new Genero(nome));
                 }
             }
 
             // Criar filmes de teste
             if (filmeRepository.count() == 0) {
-                Genero acao       = generoRepository.findByNome("Ação").orElseThrow();
-                Genero aventura   = generoRepository.findByNome("Aventura").orElseThrow();
-                Genero ficcao     = generoRepository.findByNome("Ficção Científica").orElseThrow();
-                Genero drama      = generoRepository.findByNome("Drama").orElseThrow();
-                Genero comedia    = generoRepository.findByNome("Comédia").orElseThrow();
-                Genero thriller   = generoRepository.findByNome("Thriller").orElseThrow();
-                Genero animacao   = generoRepository.findByNome("Animação").orElseThrow();
-                Genero terror     = generoRepository.findByNome("Terror").orElseThrow();
-                Genero romance    = generoRepository.findByNome("Romance").orElseThrow();
+                Genero acao       = genero(generoRepository, "Ação");
+                Genero aventura   = genero(generoRepository, "Aventura");
+                Genero ficcao     = genero(generoRepository, "Ficção Científica");
+                Genero drama      = genero(generoRepository, "Drama");
+                Genero comedia    = genero(generoRepository, "Comédia");
+                Genero thriller   = genero(generoRepository, "Thriller");
+                Genero animacao   = genero(generoRepository, "Animação");
+                Genero terror     = genero(generoRepository, "Terror");
+                Genero romance    = genero(generoRepository, "Romance");
 
                 Filme f1 = new Filme();
                 f1.setTitulo("Duna: Parte Dois");
@@ -177,6 +178,7 @@ public class DataInitializer {
                 f8.setPreco(new BigDecimal("32.00"));
                 f8.setGeneros(List.of(acao, aventura));
 
+                List.of(f1, f2, f3, f4, f5, f6, f7, f8).forEach(f -> f.setIdiomaOriginal("en"));
                 filmeRepository.saveAll(List.of(f1, f2, f3, f4, f5, f6, f7, f8));
                 System.out.println("Filmes criados: 8 filmes de teste");
 

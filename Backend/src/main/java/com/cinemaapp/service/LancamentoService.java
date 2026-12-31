@@ -5,7 +5,9 @@ import com.cinemaapp.repository.LancamentoRepository;
 import com.cinemaapp.tmdb.TmdbClient;
 import com.cinemaapp.tmdb.TmdbMovieSummary;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -22,8 +24,11 @@ public class LancamentoService {
 
     private final TmdbClient tmdbClient;
     private final LancamentoRepository repository;
+    private final TransactionTemplate transacao;
 
-    public LancamentoService(TmdbClient tmdbClient, LancamentoRepository repository) {
+    public LancamentoService(TmdbClient tmdbClient, LancamentoRepository repository, PlatformTransactionManager transacoes) {
+        this.transacao = new TransactionTemplate(transacoes);
+        this.transacao.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.tmdbClient = tmdbClient;
         this.repository = repository;
     }
@@ -33,12 +38,16 @@ public class LancamentoService {
     }
 
     /** Troca a lista pela do TMDB e devolve quantas estreias ela tem. Se o TMDB não responder, a lista fica como está. */
-    @Transactional
-    public int atualizar() {
+    // uma por vez, e a próxima só começa depois de esta estar gravada: a busca da partida do site pode
+    // coincidir com o gestor. A transação é própria, para uma falha aqui não desfazer o trabalho de quem chamou
+    public synchronized int atualizar() {
         LocalDate hoje = LocalDate.now();
         List<TmdbMovieSummary> encontrados = tmdbClient.buscarLancamentos(hoje.plusDays(1), hoje.plusDays(DIAS_A_FRENTE));
         if (encontrados.isEmpty()) return 0;
+        return transacao.execute(t -> gravar(encontrados, hoje));
+    }
 
+    private int gravar(List<TmdbMovieSummary> encontrados, LocalDate hoje) {
         Map<Long, Lancamento> guardados = repository.findAll().stream()
                 .collect(Collectors.toMap(Lancamento::getTmdbId, Function.identity()));
         int total = 0;

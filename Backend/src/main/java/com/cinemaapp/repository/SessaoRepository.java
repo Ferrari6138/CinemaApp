@@ -32,6 +32,9 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
     @Query("SELECT s FROM Sessao s WHERE s.filme.id = :filmeId AND s.ativa = true AND s.dataHora > :agora ORDER BY s.dataHora ASC")
     List<Sessao> findFuturasByFilmeId(@Param("filmeId") Long filmeId, @Param("agora") LocalDateTime agora);
 
+    @Query("SELECT s FROM Sessao s JOIN FETCH s.filme LEFT JOIN FETCH s.cinema WHERE s.pausada = true AND s.dataHora > :agora")
+    List<Sessao> findPausadas(@Param("agora") LocalDateTime agora);
+
     @Query("SELECT s FROM Sessao s WHERE s.ativa = true ORDER BY s.dataHora ASC")
     List<Sessao> findAllAtivas();
 
@@ -49,16 +52,16 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
                                   @Param("agora") LocalDateTime agora);
 
     /** Vendas de uma sessão; presentes conta as poltronas de quem passou pela entrada. */
-    record Vendas(Long id, String filme, String cinema, LocalDateTime dataHora, String sala, Boolean ativa, Integer capacidade,
+    record Vendas(Long id, Long filmeId, String filme, Integer ano, String cinema, LocalDateTime dataHora, String sala, Boolean ativa, Integer capacidade,
                   Long ingressos, BigDecimal receita, Long presentes) {}
 
     // cinemaId 0 traz todos
-    @Query("SELECT new com.cinemaapp.repository.SessaoRepository$Vendas(s.id, f.titulo, c.nome, s.dataHora, s.sala, s.ativa, s.capacidade, "
+    @Query("SELECT new com.cinemaapp.repository.SessaoRepository$Vendas(s.id, f.id, f.titulo, f.ano, c.nome, s.dataHora, s.sala, s.ativa, s.capacidade, "
             + "COALESCE(SUM(r.quantidade), 0L), COALESCE(SUM(r.valorTotal), 0), "
             + "COALESCE(SUM(CASE WHEN r.entradaEm IS NOT NULL THEN r.quantidade ELSE 0 END), 0L)) "
             + "FROM Sessao s JOIN s.filme f LEFT JOIN s.cinema c LEFT JOIN s.reservas r ON r.status = 'CONFIRMADA' "
             + "WHERE s.dataHora >= :de AND s.dataHora < :ate AND (:cinemaId = 0L OR c.id = :cinemaId) "
-            + "GROUP BY s.id, f.titulo, c.nome, s.dataHora, s.sala, s.ativa, s.capacidade ORDER BY s.dataHora, s.id")
+            + "GROUP BY s.id, f.id, f.titulo, f.ano, c.nome, s.dataHora, s.sala, s.ativa, s.capacidade ORDER BY s.dataHora, s.id")
     List<Vendas> somarVendas(@Param("de") LocalDateTime de, @Param("ate") LocalDateTime ate, @Param("cinemaId") Long cinemaId);
 
     @Query("SELECT DISTINCT s.sala FROM Sessao s WHERE s.cinema.id = :cinemaId")

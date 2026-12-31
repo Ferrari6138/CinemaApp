@@ -4,6 +4,7 @@ import com.cinemaapp.models.Filme;
 import com.cinemaapp.models.Lancamento;
 import com.cinemaapp.repository.FilmeRepository;
 import com.cinemaapp.repository.LancamentoRepository;
+import com.cinemaapp.service.CinemaManagerService;
 import com.cinemaapp.service.LancamentoService;
 import com.cinemaapp.tmdb.TmdbClient;
 import com.cinemaapp.tmdb.TmdbMovieSummary;
@@ -46,6 +47,7 @@ class LancamentoTests {
     @Autowired private LancamentoService service;
     @Autowired private LancamentoRepository repository;
     @Autowired private FilmeRepository filmeRepository;
+    @Autowired private CinemaManagerService gestor;
     @MockitoBean private TmdbClient tmdb;
 
     @BeforeEach @AfterEach
@@ -89,6 +91,15 @@ class LancamentoTests {
         tmdbResponde(); // sem resposta
         service.atualizar();
         assertThat(titulos()).containsExactly("Adiado");
+    }
+
+    @Test
+    void falhaNasEstreiasNaoDesfazOTrabalhoDoGestor() {
+        when(tmdb.buscarLancamentos(any(), any())).thenThrow(new IllegalStateException("falha de propósito"));
+        TmdbMovieSummary novo = filme(77100, "Importado", HOJE.minusDays(3).toString());
+        when(tmdb.buscarFilmesEmCartaz()).thenReturn(List.of(novo));
+        assertThat(gestor.executar().lancamentos()).isZero();
+        assertThat(filmeRepository.existsByTmdbId(77100L)).isTrue();
     }
 
     @Test

@@ -18,31 +18,46 @@ async function guardar(url, resposta) {
   for (const velho of (await c.keys()).slice(0, -LIMITE)) await c.delete(velho);
 }
 
-async function pagina(pedido, url) {
-  const copia = ehIngresso(url) ? await caches.open(INGRESSOS).then(c => c.match(url.pathname)) : null;
-  const rede = fetch(pedido).then(async r => { if (ehIngresso(url)) await guardar(url, r.clone()); return r; });
-  try {
-    if (!copia) return await rede;
-    // sinal fraco na porta do cinema: não vale esperar muito tendo o ingresso guardado
-    return await Promise.race([rede, new Promise((_, falhou) => setTimeout(falhou, ESPERA))]);
-  } catch {
-    rede.catch(() => {});
-    return copia ?? caches.match('/sem-internet.html');
-  }
+const demorou = () => new Promise((_, falhou) => setTimeout(falhou, ESPERA));
+
+/** Rede primeiro. Com uma cópia guardada, um sinal fraco não segura a pessoa: depois de 5 s vale a cópia. */
+async function redeOuCopia(rede, copia) {
+  if (!copia) return rede;
+  try { return await Promise.race([rede, demorou()]); } catch { rede.catch(() => {}); return copia; }
+}
+
+// a cópia é gravada em paralelo: sem espaço no aparelho, a página abre do mesmo jeito
+const copiar = (e, tarefa) => e.waitUntil(tarefa.catch(() => {}));
+
+async function pagina(e, url) {
+  if (!ehIngresso(url)) return fetch(e.request).catch(() => caches.match('/sem-internet.html'));
+  const copia = await caches.open(INGRESSOS).then(c => c.match(url.pathname)).catch(() => null);
+  const rede = fetch(e.request).then(r => { copiar(e, guardar(url, r.clone())); return r; });
+  copiar(e, rede);
+  return redeOuCopia(rede, copia).catch(() => caches.match('/sem-internet.html'));
+}
+
+async function base(e, url) {
+  const copia = await caches.open(SITE).then(c => c.match(url.pathname)).catch(() => null);
+  const rede = fetch(e.request).then(r => {
+    if (r.ok) { const nova = r.clone(); copiar(e, caches.open(SITE).then(c => c.put(url.pathname, nova))); }
+    return r;
+  });
+  copiar(e, rede);
+  return redeOuCopia(rede, copia);
 }
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   if (e.request.method !== 'GET') {
-    // entrar, sair, mudar a conta ou cancelar: nada de uma pessoa pode sobrar para a próxima
-    if (/^\/(auth|usuarios)\/|\/cancelar$/.test(url.pathname)) e.waitUntil(caches.delete(INGRESSOS));
+    // entrar, sair ou excluir a conta: nada de uma pessoa pode sobrar para a próxima
+    if (/^\/auth\/|^\/usuarios\/excluir-conta$/.test(url.pathname)) e.waitUntil(caches.delete(INGRESSOS));
+    // cancelar: só esse ingresso e a lista deixam de valer
+    const id = /^\/reservas\/(\d+)\/cancelar$/.exec(url.pathname)?.[1];
+    if (id) e.waitUntil(caches.open(INGRESSOS).then(c => Promise.all([c.delete(`/reservas/${id}/ingresso`), c.delete('/reservas/minhas')])));
     return;
   }
-  if (e.request.mode === 'navigate') e.respondWith(pagina(e.request, url));
-  else if (BASE.includes(url.pathname)) e.respondWith(fetch(e.request).then(r => {
-    // copia em paralelo: a página não espera por isso
-    if (r.ok) { const copia = r.clone(); e.waitUntil(caches.open(SITE).then(c => c.put(url.pathname, copia))); }
-    return r;
-  }).catch(() => caches.match(url.pathname).then(r => r ?? Response.error())));
+  if (e.request.mode === 'navigate') e.respondWith(pagina(e, url));
+  else if (BASE.includes(url.pathname)) e.respondWith(base(e, url));
 });

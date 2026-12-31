@@ -64,7 +64,7 @@ public class RelatorioService {
         long vendidos = passadas.stream().mapToLong(Vendas::ingressos).sum();
         long presentes = passadas.stream().mapToLong(Vendas::presentes).sum();
         return new Relatorio(de, ate, Soma.de("Total", vendas), vendidos == 0 ? null : porcento(presentes, vendidos),
-                somar(vendas, Vendas::filme), somar(vendas, v -> v.cinema() == null ? "Sem cinema" : v.cinema()),
+                porFilme(vendas), somar(vendas, v -> v.cinema() == null ? "Sem cinema" : v.cinema()),
                 barras(vendas, v -> v.dataHora().getDayOfWeek(), d -> d.getDisplayName(TextStyle.FULL, BR)),
                 barras(vendas, v -> v.dataHora().getHour(), h -> String.format("%02dh", h)));
     }
@@ -73,6 +73,17 @@ public class RelatorioService {
         return vendas.stream().collect(Collectors.groupingBy(grupo)).entrySet().stream()
                 .map(e -> Soma.de(e.getKey(), e.getValue()))
                 .sorted(Comparator.comparing(Soma::receita).reversed().thenComparing(Soma::nome)).toList();
+    }
+
+    // Dois filmes podem ter o mesmo título, como um original e a refilmagem: aí o ano separa um do outro
+    private static List<Soma> porFilme(List<Vendas> vendas) {
+        Map<String, Long> repetidos = vendas.stream().collect(Collectors.toMap(Vendas::filmeId, Vendas::filme, (a, b) -> a))
+                .values().stream().collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        return vendas.stream().collect(Collectors.groupingBy(Vendas::filmeId)).values().stream().map(lista -> {
+            Vendas v = lista.getFirst();
+            String nome = repetidos.get(v.filme()) == 1 ? v.filme() : v.filme() + " (" + (v.ano() == null ? "nº " + v.filmeId() : v.ano()) + ")";
+            return Soma.de(nome, lista);
+        }).sorted(Comparator.comparing(Soma::receita).reversed().thenComparing(Soma::nome)).toList();
     }
 
     private static <K extends Comparable<K>> List<Barra> barras(List<Vendas> vendas, Function<Vendas, K> grupo, Function<K, String> nome) {

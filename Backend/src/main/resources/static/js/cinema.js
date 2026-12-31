@@ -150,7 +150,8 @@ const Cinema = (() => {
       querPlana = true;
       plana ??= await Cine3D.salaPlana(area, op);
       area.classList.remove('carregando');
-      if (querPlana) usar(plana);
+      // a placa pode ter voltado enquanto o desenho era preparado
+      if (querPlana) usar(plana); else { plana?.destruir(); plana = null; }
     }
     async function voltarAo3d() { querPlana = false; usar(tres); plana?.destruir(); plana = null; }
     if (com3d()) {

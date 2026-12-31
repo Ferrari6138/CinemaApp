@@ -104,6 +104,7 @@ public class SessaoService {
             }
         }
         sessao.setAtiva(abertas);
+        sessao.setPausada(!abertas);
         return reservaRepository.countAtivasBySessaoId(id, LocalDateTime.now());
     }
 
@@ -112,11 +113,12 @@ public class SessaoService {
      */
     @Transactional
     public void deleteById(Long id) {
-        sessaoRepository.findByIdParaReserva(id);
+        Sessao sessao = sessaoRepository.findByIdParaReserva(id).orElseThrow();
         long ativas = reservaRepository.countAtivasBySessaoId(id, LocalDateTime.now());
         if (ativas > 0) {
-            throw new ExclusaoBloqueadaException("Esta sessão tem " + ativas
-                    + " reserva(s) ativa(s). Cancele as reservas antes de excluir.");
+            throw new ExclusaoBloqueadaException("Esta sessão tem " + ativas + (sessao.getDataHora().isAfter(LocalDateTime.now())
+                    ? " reserva(s) ativa(s). Cancele as reservas antes de excluir."
+                    : " reserva(s) paga(s) e já começou. Ela fica no histórico, porque os relatórios contam com essas vendas."));
         }
         sessaoRepository.deleteById(id);
     }

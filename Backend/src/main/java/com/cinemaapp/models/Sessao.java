@@ -42,6 +42,10 @@ public class Sessao {
     @Column(nullable = false)
     private Boolean ativa = true;
 
+    // a administração pausou as vendas: o gestor automático não põe outra sessão no lugar
+    @Column(nullable = false)
+    private boolean pausada;
+
     // null nas sessões criadas antes deste campo, até a administração informar
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -72,6 +76,9 @@ public class Sessao {
 
     public Boolean getAtiva() { return ativa; }
     public void setAtiva(Boolean ativa) { this.ativa = ativa; }
+
+    public boolean isPausada() { return pausada; }
+    public void setPausada(boolean pausada) { this.pausada = pausada; }
 
     public Audio getAudio() { return audio; }
     public void setAudio(Audio audio) { this.audio = audio; }

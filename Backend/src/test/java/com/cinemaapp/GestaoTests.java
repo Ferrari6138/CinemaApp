@@ -50,6 +50,7 @@ class GestaoTests {
     @Autowired private RelatorioService relatorioService;
     @Autowired private AvaliacaoService avaliacaoService;
     @Autowired private FilmeService filmeService;
+    @Autowired private CinemaManagerService gestor;
 
     private Filme filme;
     private Cinema cinema;
@@ -125,6 +126,47 @@ class GestaoTests {
         vendida(vazia, pessoa, "A1", false);
         assertThat(sessaoService.buscarConflito(outra)).map(Sessao::getId).contains(vazia.getId());
         sessaoService.deleteById(outra.getId()); // o banco é o mesmo para todos os testes, e AdminTests procura conflitos nele
+    }
+
+    @Test
+    void gestorNaoPoeOutraSessaoNoLugarDaPausada() {
+        for (int dia = 1; dia <= 3; dia++) sessao(LocalDate.now().plusDays(dia).atTime(14, 0));
+        Sessao pausada = sessoes.findFuturasByFilmeId(filme.getId(), LocalDateTime.now()).getFirst();
+        sessaoService.mudarVendas(pausada.getId(), false);
+        gestor.gerarSessoesFuturas();
+        assertThat(sessoes.findFuturasByFilmeId(filme.getId(), LocalDateTime.now())).hasSize(2);
+
+        // outro filme também não pega o horário guardado
+        Filme outro = novoFilme("Outro " + UUID.randomUUID());
+        gestor.gerarSessoesFuturas();
+        assertThat(sessoes.findFuturasByFilmeId(outro.getId(), LocalDateTime.now())).hasSize(3)
+                .noneMatch(s -> s.getCinema().getId().equals(cinema.getId()) && s.getSala().equals("Sala 1")
+                        && s.getDataHora().toLocalDate().equals(pausada.getDataHora().toLocalDate()) && s.getDataHora().getHour() == 14)
+                .as("sem saber o idioma do filme, o áudio fica não informado").allMatch(s -> s.getAudio() == null);
+        sessaoService.mudarVendas(pausada.getId(), true);
+    }
+
+    @Test
+    void sessaoPassadaComVendasFicaNoHistorico() {
+        Sessao s = sessao(LocalDateTime.now().minusDays(1));
+        vendida(s, pessoa, "A1", false);
+        assertThatThrownBy(() -> sessaoService.deleteById(s.getId())).hasMessageContaining("fica no histórico")
+                .hasMessageNotContaining("Cancele");
+    }
+
+    @Test
+    void relatorioSeparaFilmesComOMesmoTitulo() {
+        filme.setAno(1922);
+        filmes.save(filme);
+        vendida(sessao(amanha()), pessoa, "A1", false);
+        String titulo = filme.getTitulo();
+        filme = novoFilme(titulo);
+        filme.setAno(2024);
+        filmes.save(filme);
+        vendida(sessao(amanha().plusDays(1)), pessoa, "A1,A2", false);
+        LocalDate hoje = LocalDate.now();
+        assertThat(relatorioService.montar(hoje, hoje.plusDays(3), cinema.getId()).filmes())
+                .extracting(RelatorioService.Soma::nome).containsExactly(titulo + " (2024)", titulo + " (1922)");
     }
 
     @Test

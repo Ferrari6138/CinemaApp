@@ -25,6 +25,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -85,12 +86,18 @@ public class CinemaManagerService {
         List<TmdbMovieSummary> emCartazTmdb = tmdbClient.buscarFilmesEmCartaz();
 
         int filmesImportados = importarFilmesRecentes(emCartazTmdb);
-        corrigirClassificacoes();
+        completarImportados();
         // Lista vazia é falta de chave ou falha do TMDB, não um cinema sem filmes: sem este
         // cuidado, uma queda do TMDB tiraria de cartaz tudo o que foi importado
         int filmesRemovidos = emCartazTmdb.isEmpty() ? 0 : atualizarStatusCartaz(emCartazTmdb);
         int sessoesCriadas = gerarSessoesFuturas();
-        int lancamentos = lancamentoService.atualizar();
+        // transação própria: uma falha nas estreias não desfaz filmes e sessões
+        int lancamentos = 0;
+        try {
+            lancamentos = lancamentoService.atualizar();
+        } catch (RuntimeException e) {
+            log.error("Falha ao atualizar as estreias", e);
+        }
 
         log.info("Gestor de cinema: {} filme(s) importado(s), {} filme(s) tirado(s) de cartaz, {} sessão(ões) criada(s), {} estreia(s) a caminho.",
                 filmesImportados, filmesRemovidos, sessoesCriadas, lancamentos);
@@ -135,13 +142,18 @@ public class CinemaManagerService {
     /**
      * Busca a classificação dos filmes importados que estão sem ela ou que a importação
      * antiga marcou como "Livre" sem consultar. Se o TMDB não tiver, fica "não informada".
+     * Completa também o idioma original dos importados antes de ele ser guardado.
      */
     @Transactional
-    public void corrigirClassificacoes() {
-        for (Filme filme : filmeRepository.findImportadosSemClassificacaoConfiavel()) {
+    public void completarImportados() {
+        List<Filme> semClassificacao = filmeRepository.findImportadosSemClassificacaoConfiavel();
+        Set<Filme> incompletos = new LinkedHashSet<>(semClassificacao);
+        incompletos.addAll(filmeRepository.findImportadosSemIdioma());
+        for (Filme filme : incompletos) {
             TmdbMovieDetails detalhes = tmdbClient.buscarDetalhes(filme.getTmdbId());
             if (detalhes == null) continue;
-            filme.setClassificacao(detalhes.getClassificacaoBrasil());
+            if (semClassificacao.contains(filme)) filme.setClassificacao(detalhes.getClassificacaoBrasil());
+            if (filme.getIdiomaOriginal() == null) filme.setIdiomaOriginal(detalhes.getOriginalLanguage());
             filmeRepository.save(filme);
         }
     }
@@ -196,10 +208,12 @@ public class CinemaManagerService {
             log.warn("Nenhum cinema cadastrado - gestor não pode gerar sessões automaticamente.");
             return 0;
         }
+        List<Sessao> pausadas = sessaoRepository.findPausadas(agora);
         int totalCriadas = 0;
 
         for (Filme filme : filmes) {
-            int futuras = sessaoRepository.findFuturasByFilmeId(filme.getId(), agora).size();
+            int futuras = sessaoRepository.findFuturasByFilmeId(filme.getId(), agora).size()
+                    + (int) pausadas.stream().filter(p -> p.getFilme().getId().equals(filme.getId())).count();
             int faltam = minimoSessoesFuturas - futuras;
             if (faltam <= 0) continue;
 
@@ -223,8 +237,8 @@ public class CinemaManagerService {
                             sessao.setCapacidade(capacidadePadrao);
                             sessao.setAtiva(true);
                             sessao.setAudio(audioDaVez(filme, futuras + criadas));
-                            if (sessaoService.buscarConflito(sessao).isPresent()) {
-                                continue; // sala já ocupada durante essa exibição, nesse cinema
+                            if (pausadas.stream().anyMatch(p -> mesmaSala(p, sessao)) || sessaoService.buscarConflito(sessao).isPresent()) {
+                                continue; // sala já ocupada, ou guardada por uma sessão pausada, durante essa exibição
                             }
                             sessaoRepository.save(sessao);
                             criadas++;
@@ -238,8 +252,15 @@ public class CinemaManagerService {
         return totalCriadas;
     }
 
-    // Filme em português passa com o áudio original; os outros alternam dublado e legendado
+    private static boolean mesmaSala(Sessao a, Sessao b) {
+        return a.getCinema() != null && a.getCinema().getId().equals(b.getCinema().getId()) && a.getSala().equals(b.getSala())
+                && a.getDataHora().isBefore(b.getTermino()) && b.getDataHora().isBefore(a.getTermino());
+    }
+
+    // Filme em português passa com o áudio original; os outros alternam dublado e legendado.
+    // Sem saber o idioma, a sessão fica com o áudio "não informado"
     private static Audio audioDaVez(Filme filme, int posicao) {
+        if (filme.getIdiomaOriginal() == null) return null;
         if ("pt".equals(filme.getIdiomaOriginal())) return Audio.ORIGINAL;
         return posicao % 2 == 0 ? Audio.DUBLADO : Audio.LEGENDADO;
     }
