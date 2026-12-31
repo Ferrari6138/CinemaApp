@@ -292,9 +292,10 @@ class SegurancaTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"/admin/dashboard", "/admin/filmes", "/admin/cinemas", "/admin/cinemas/novo", "/admin/usuarios",
-            "/admin/reservas", "/filmes/novo", "/ingressos", "/usuarios/perfil", "/usuarios/configuracoes", "/reservas/minhas"})
+            "/admin/reservas", "/admin/generos", "/admin/relatorios", "/filmes/novo", "/ingressos", "/usuarios/perfil", "/usuarios/configuracoes", "/reservas/minhas"})
     @WithMockUser(username = "admin@cinema.com", roles = "ADMIN")
     void telasAbremInteiras(String url) throws Exception {
-        mvc.perform(get(url)).andExpect(status().isOk()).andExpect(content().string(containsString("</html>")));
+        mvc.perform(get(url)).andExpect(status().isOk()).andExpect(content().string(containsString("</html>")))
+                .andExpect(content().string(not(containsString("th:")))); // código do template que escapou para a tela
     }
 }

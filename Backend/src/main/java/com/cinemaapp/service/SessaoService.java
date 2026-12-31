@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 @Service
 public class SessaoService {
@@ -62,6 +63,51 @@ public class SessaoService {
     }
 
     /**
+     * Grava a edição de uma sessão, sem deixar que a sala encolha por cima de um lugar já reservado.
+     *
+     * @return quantas reservas ativas a sessão tem
+     */
+    @Transactional
+    public long atualizar(Sessao editada) {
+        Sessao atual = sessaoRepository.findByIdParaReserva(editada.getId()).orElseThrow();
+        Set<String> perdidos = new TreeSet<>(getAssentosOcupados(atual.getId()));
+        perdidos.removeAll(MapaAssentos.daSala(editada.getCapacidade()));
+        if (!perdidos.isEmpty()) {
+            throw new IllegalArgumentException("Com " + editada.getCapacidade()
+                    + " poltronas, estes lugares já reservados deixariam de existir: " + String.join(", ", perdidos) + ".");
+        }
+        atual.setCinema(editada.getCinema());
+        atual.setDataHora(editada.getDataHora());
+        atual.setSala(editada.getSala());
+        atual.setCapacidade(editada.getCapacidade());
+        atual.setAudio(editada.getAudio());
+        return reservaRepository.countAtivasBySessaoId(atual.getId(), LocalDateTime.now());
+    }
+
+    /**
+     * Pausa ou reabre as vendas. Quem já comprou não é afetado: o ingresso continua valendo.
+     *
+     * @return quantas reservas ativas a sessão tem
+     */
+    @Transactional
+    public long mudarVendas(Long id, boolean abertas) {
+        Sessao sessao = sessaoRepository.findByIdParaReserva(id).orElseThrow();
+        if (abertas && !Boolean.TRUE.equals(sessao.getAtiva())) {
+            if (!sessao.getDataHora().isAfter(LocalDateTime.now())) {
+                throw new IllegalArgumentException("Esta sessão já começou.");
+            }
+            if (sessao.getCinema() != null) {
+                buscarConflito(sessao).ifPresent(outra -> {
+                    throw new IllegalArgumentException("A sala (" + sessao.getSala() + ") agora está com \"" + outra.getFilme().getTitulo()
+                            + "\" nesse horário. Mude a sala ou o horário antes de reabrir as vendas.");
+                });
+            }
+        }
+        sessao.setAtiva(abertas);
+        return reservaRepository.countAtivasBySessaoId(id, LocalDateTime.now());
+    }
+
+    /**
      * Exclui a sessão, a menos que haja reservas ativas: elas seriam apagadas junto.
      */
     @Transactional
@@ -76,14 +122,14 @@ public class SessaoService {
     }
 
     /**
-     * Procura outra sessão ativa que ocupe a mesma sala do mesmo cinema em algum momento
+     * Procura outra sessão, à venda ou com ingressos já vendidos, que ocupe a mesma sala do mesmo cinema em algum momento
      * da exibição. Uma sessão pode começar no minuto em que a anterior termina.
      */
     @Transactional(readOnly = true)
     public Optional<Sessao> buscarConflito(Sessao nova) {
         LocalDateTime inicio = nova.getDataHora();
         LocalDateTime fim = nova.getTermino();
-        return sessaoRepository.findAtivasNaSala(nova.getCinema().getId(), nova.getSala(), inicio.minusDays(1), fim)
+        return sessaoRepository.findOcupandoSala(nova.getCinema().getId(), nova.getSala(), inicio.minusDays(1), fim, LocalDateTime.now())
                 .stream()
                 .filter(s -> !s.getId().equals(nova.getId()))
                 .filter(s -> s.getTermino().isAfter(inicio))

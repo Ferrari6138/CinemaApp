@@ -45,6 +45,7 @@
                     <div class="dados">
                         <th:block th:replace="~{fragments/partes :: classificacao(${filme.classificacao})}"></th:block>
                         <span th:text="${filme.duracaoFormatada}"></span>
+                        <th:block th:if="${medias.containsKey(filme.id)}"><span th:replace="~{fragments/partes :: media(${medias.get(filme.id)})}"></span></th:block>
                         <span><th:block th:each="g, st : ${filme.generos}" th:if="${st.index < 2}" th:text="${(st.first ? '' : ', ') + g.nome}"></th:block></span>
                         <strong th:text="${'R$ ' + filme.precoFormatado}"></strong>
                     </div>

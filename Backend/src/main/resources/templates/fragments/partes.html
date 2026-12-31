@@ -30,6 +30,11 @@
     <symbol id="i-acompanhante" viewBox="0 0 24 24"><path d="M8 4a3.2 3.2 0 1 1 0 6.4A3.2 3.2 0 0 1 8 4zM1.5 20c0-4.5 2.5-8 6.5-8s6.5 3.5 6.5 8zM17 6.5a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2zM16.3 20h6.2c0-4-1.9-7-5.3-7-.9 0-1.7.2-2.4.6.9 1.7 1.5 3.9 1.5 6.4z"/></symbol>
 </svg>
 
+<span th:fragment="media(m)" class="media" th:text="${'★ ' + m.nota()}" th:title="${m.texto}" role="img" th:attr="aria-label=${'Nota de quem assistiu: ' + m.texto}">★ 4,5</span>
+
+<div th:fragment="estrelas(id, atual)" class="linha"><form th:action="@{/reservas/{id}/nota(id=${id})}" method="post"><span class="estrelas" role="group" aria-label="Sua nota"><button th:each="n : ${#numbers.sequence(1, 5)}" type="submit" name="nota" th:value="${n}" th:classappend="${atual != null and n <= atual} ? 'cheia'" th:attr="aria-label=${n + ' de 5'}, aria-pressed=${n == atual}">★</button></span>
+    <button th:if="${atual != null}" class="bt claro mini" type="submit" name="nota" value="0">Tirar nota</button></form></div>
+
 <ul th:fragment="estreias(lista)" class="estreias">
     <li th:each="l : ${lista}">
         <div th:replace="~{fragments/partes :: cartaz(${l})}"></div>

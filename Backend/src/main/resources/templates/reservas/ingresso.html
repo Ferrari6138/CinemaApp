@@ -20,6 +20,7 @@
                 <div class="codigo" th:text="${reserva.codigoIngresso}">AAAA-AAAA-AAAA</div>
                 <span>Mostre na entrada. Vale para todas as poltronas.</span></div>
         </div></div>
+        <p class="centralizado nao-imprimir" data-sem-internet hidden>Guardado neste aparelho: o ingresso abre mesmo sem internet, até você sair da conta.</p>
         <div class="linha centro nao-imprimir">
             <a class="bt" th:href="@{/reservas/{id}/calendario.ics(id=${reserva.id})}">Pôr na agenda</a>
             <button type="button" class="bt claro" data-imprimir>Imprimir</button>

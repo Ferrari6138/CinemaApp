@@ -104,8 +104,15 @@ public class Reserva {
     }
 
     public boolean isCancelavel() {
-        return isAguardandoPagamento() || (isConfirmada() && entradaEm == null);
+        return isAguardandoPagamento()
+                || (isConfirmada() && entradaEm == null && sessao.getDataHora().isAfter(LocalDateTime.now()));
     }
+
+    /** A sessão já terminou. */
+    public boolean isPassada() { return !sessao.getTermino().isAfter(LocalDateTime.now()); }
+
+    /** A pessoa entrou e a sessão já terminou. */
+    public boolean isAssistida() { return isConfirmada() && entradaEm != null && isPassada(); }
 
     /** Texto para as telas; uma reserva vencida aparece assim mesmo antes da limpeza periódica. */
     public String getSituacao() {

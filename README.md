@@ -19,12 +19,17 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 - Escolher a poltrona antes de entrar na conta, sem perder a escolha
 - Pagar com um Pix de teste, com dez minutos de poltrona guardada
 - Receber o ingresso com QR Code, imprimir ou pôr na agenda
+- Abrir o ingresso mesmo sem internet na porta do cinema
+- Dar nota ao filme depois da sessão, só para quem usou o ingresso
 
 **Quem trabalha no cinema**
 
 - Acompanhar ocupação, receita e reservas por dia
 - Conferir ingressos pela câmera do celular e impedir que o mesmo ingresso entre duas vezes
-- Cuidar de filmes, sessões, cinemas, usuários e dos lugares acessíveis de cada sala
+- Ver relatórios por período, com ocupação e comparecimento, e baixar a planilha
+- Pausar e reabrir as vendas de uma sessão sem perder quem já comprou
+- Buscar qualquer reserva por pessoa, filme, código ou situação
+- Cuidar de filmes, gêneros, sessões, cinemas, usuários e dos lugares acessíveis de cada sala
 - Importar filmes do TMDB com a classificação indicativa brasileira e completar a programação sozinho
 
 ![Vista da tela a partir da poltrona escolhida](docs/sala.jpg)
@@ -44,6 +49,8 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 | Arquivo perigoso disfarçado de foto | Toda imagem é aberta e regravada como JPEG com nome sorteado, o que também apaga a localização da foto. |
 | Privacidade (LGPD) | Sem rastreadores. A pessoa baixa os próprios dados e exclui a conta, e as vendas ficam anônimas. |
 | Celular fraco ou sem 3D | A cena perde resolução e materiais aos poucos para manter a fluidez. Sem WebGL, ou se a placa de vídeo cair, um desenho plano da mesma sala assume sem perder a escolha. |
+| Sinal fraco na porta do cinema | Um service worker guarda só os ingressos abertos. A rede vem sempre primeiro, e sair da conta apaga as cópias. |
+| Título de filme que vira fórmula no Excel | A planilha neutraliza textos que começam com `=`, `+`, `-` ou `@`. |
 | Mudar o banco sem perder dados | Migrações com Flyway, que também adotam bancos criados antes dele. O Hibernate só confere o esquema. |
 | Lugar acessível para quem precisa | A pessoa confirma que o grupo precisa do lugar, e o servidor recusa a reserva sem isso. A confirmação não é guardada. |
 | 3D para todo mundo | O mapa comum da sala funciona por teclado e leitor de tela. O 3D respeita a preferência por menos movimento e tem botão de pausa. |
@@ -91,7 +98,7 @@ cd Backend/e2e && npm ci && npx playwright install && npx playwright test
 
 ### Banco de dados
 
-O esquema fica em `Backend/src/main/resources/db/migration`. Para mudá-lo, crie o próximo arquivo (`V5__descricao.sql`) e nunca edite um que já foi publicado.
+O esquema fica em `Backend/src/main/resources/db/migration`. Para mudá-lo, crie o próximo arquivo (`V6__descricao.sql`) e nunca edite um que já foi publicado.
 
 ### Cenas em 3D
 

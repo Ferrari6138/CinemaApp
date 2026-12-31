@@ -10,6 +10,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -137,8 +139,10 @@ public class ReservaService {
         return reservaRepository.findAtivasByUsuarioId(usuario.getId(), LocalDateTime.now());
     }
 
-    public List<Reserva> findAll() {
-        return reservaRepository.findAllByOrderByDataReservaDesc();
+    /** Reservas mais recentes primeiro, 25 por página. */
+    public Page<Reserva> buscar(String busca, String situacao, int pagina) {
+        return reservaRepository.buscar(busca.strip().toLowerCase(), situacao, LocalDateTime.now(),
+                PageRequest.of(Math.max(0, pagina - 1), 25));
     }
 
     public List<Reserva> findRecentes() {
@@ -151,6 +155,7 @@ public class ReservaService {
         if (!reserva.isCancelavel()) {
             throw new RuntimeException(reserva.getEntradaEm() != null
                     ? "Este ingresso já foi usado e não pode ser cancelado."
+                    : reserva.isConfirmada() ? "A sessão já começou e o ingresso não pode mais ser cancelado."
                     : "Esta reserva não está mais ativa.");
         }
         reserva.setStatus(CANCELADA);

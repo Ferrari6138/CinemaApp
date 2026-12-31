@@ -75,7 +75,7 @@ test('telas abertas cabem e têm alvos de toque', async ({page}) => {
 
 test('telas da administração cabem e têm alvos de toque', async ({page}) => {
   await entrar(page, 'admin@cinema.com', 'Admin123');
-  for (const url of ['/admin/dashboard', '/admin/filmes', '/admin/usuarios?busca=cinema.com', '/admin/cinemas', '/admin/cinemas/novo', '/admin/cinemas/1/lugares', '/filmes/1', '/filmes/editar/1', '/sessoes/nova/1', '/admin/reservas', '/ingressos', '/usuarios/perfil', '/usuarios/configuracoes']) await conferir(page, url);
+  for (const url of ['/admin/dashboard', '/admin/filmes', '/admin/usuarios?busca=cinema.com', '/admin/cinemas', '/admin/cinemas/novo', '/admin/cinemas/1/lugares', '/admin/generos', '/admin/relatorios', '/admin/reservas?busca=e2e', '/filmes/1', '/filmes/editar/1', '/sessoes/nova/1', '/admin/reservas', '/ingressos', '/usuarios/perfil', '/usuarios/configuracoes']) await conferir(page, url);
 });
 
 test('sala: divisão da tela, poltronas ao alcance do dedo e rolagem', async ({page}) => {
@@ -245,4 +245,35 @@ test('a placa de vídeo cai e volta sem perder as poltronas', async ({page}) => 
   await expect(page.locator('.cena canvas.plana')).toHaveCount(0);
   await expect(page.locator('.cena canvas')).toBeVisible();
   await expect(page.locator('[name=assentos]')).toHaveValue(ids);
+});
+
+test('ingresso abre sem internet e some do aparelho ao sair da conta', async ({page, context, browserName}) => {
+  test.skip(browserName !== 'chromium', 'o Playwright só corta a rede do service worker no Chromium');
+  await semWebGL(page);
+  const email = await novaPessoa(page), sessao = await sessaoAoAcaso(page);
+  await entrar(page, email, SENHA);
+  await page.goto(sessao);
+  await page.waitForSelector('.cena canvas.plana');
+  await escolher(page, 1);
+  await page.click('[data-continuar]');
+  await page.click('text=Simular pagamento');
+  await expect(page.locator('[data-sem-internet]')).toBeVisible();
+  await semSobra(page, 'ingresso guardado');
+  const ingresso = page.url(), codigo = await page.locator('.codigo').textContent();
+
+  await context.setOffline(true);
+  await page.goto(ingresso);
+  await expect(page.locator('.codigo')).toHaveText(codigo);
+  await expect(page.locator('.qr svg')).toBeVisible();
+  await page.goto('/filmes');
+  await expect(page.locator('h1')).toHaveText('Sem internet');
+  await semSobra(page, 'sem internet'); await toques(page, 'sem internet');
+
+  await context.setOffline(false);
+  await page.goto('/reservas/minhas');
+  await page.click('.menu summary'); await page.click('text=Sair');
+  await page.waitForURL('**/auth/login**');
+  await context.setOffline(true);
+  await page.goto(ingresso);
+  await expect(page.locator('h1')).toHaveText('Sem internet');
 });

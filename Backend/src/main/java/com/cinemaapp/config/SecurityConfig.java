@@ -59,7 +59,7 @@ public class SecurityConfig {
 
         http
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/uploads/**", "/css/**", "/js/**", "/fontes/**", "/licencas/**", "/favicon.svg", "/favicon.ico").permitAll()
+                .requestMatchers("/uploads/**", "/css/**", "/js/**", "/fontes/**", "/licencas/**", "/favicon.svg", "/favicon.ico", "/sw.js", "/manifest.json", "/sem-internet.html").permitAll()
                 .requestMatchers("/auth/**", "/error").permitAll()
                 // qualquer pessoa vê a programação e a sala; só é preciso entrar para comprar
                 .requestMatchers(HttpMethod.GET, "/", "/filmes", "/filmes/{id:\\d+}", "/filmes/em-breve", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()

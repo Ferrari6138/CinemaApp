@@ -1,0 +1,11 @@
+{
+  "name": "CinemaApp",
+  "short_name": "CinemaApp",
+  "description": "Escolha o filme, veja a sala da sua poltrona e compre o ingresso.",
+  "lang": "pt-BR",
+  "start_url": "/filmes",
+  "display": "standalone",
+  "background_color": "#f5b9b0",
+  "theme_color": "#f5b9b0",
+  "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]
+}

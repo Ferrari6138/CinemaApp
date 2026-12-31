@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{fragments/pagina :: pagina(~{::head/title}, ~{::main/content()}, false)}">
+<head>
+    <title>Relatórios | CinemaApp</title>
+</head>
+<body>
+<main>
+    <section class="faixa"><div class="miolo pilha">
+        <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
+        <h1>Relatórios</h1>
+        <form class="painel" method="get" action="/admin/relatorios"><div class="periodo">
+            <div><label for="de">De</label><input id="de" type="date" name="de" th:value="${de}" required></div>
+            <div><label for="ate">Até</label><input id="ate" type="date" name="ate" th:value="${ate}" required></div>
+            <div><label for="cinemaId">Cinema</label><select id="cinemaId" name="cinemaId"><option value="">Todos</option><option th:each="c : ${cinemas}" th:value="${c.id}" th:text="${c.nome}" th:selected="${c.id == cinemaId}"></option></select></div>
+            <button class="bt" type="submit">Ver</button>
+            <a th:if="${relatorio != null}" class="bt claro" th:href="@{/admin/relatorios/planilha(de=${de},ate=${ate},cinemaId=${cinemaId})}" download>Baixar planilha</a>
+        </div><p class="dica">Conta as sessões que acontecem no período e os ingressos pagos delas.</p></form>
+        <th:block th:if="${relatorio != null and relatorio.total().sessoes() > 0}">
+        <dl class="numeros">
+            <div><dd th:text="${relatorio.total().receitaFormatada}"></dd><dt>em ingressos</dt></div>
+            <div><dd th:text="${relatorio.total().ingressos()}"></dd><dt th:text="${'ingressos em ' + relatorio.total().sessoes() + (relatorio.total().sessoes() == 1 ? ' sessão' : ' sessões')}"></dt></div>
+            <div><dd th:text="${relatorio.total().ocupacao}"></dd><dt>das poltronas vendidas</dt></div>
+            <div th:if="${relatorio.comparecimento() != null}"><dd th:text="${relatorio.comparecimento()}"></dd><dt>de quem comprou entrou</dt></div>
+        </dl>
+        <div class="graficos">
+            <div class="painel"><h2>Ocupação por dia da semana</h2><p class="fraco">Poltronas vendidas sobre as oferecidas</p><div><div class="barra" th:each="b : ${relatorio.dias()}"><span th:text="${b.rotulo()}"></span><strong th:text="${b.valor()}"></strong><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect height="10" fill="#0e5a4e" th:attr="width=${b.largura()}"/></svg></div></div></div>
+            <div class="painel"><h2>Ocupação por horário</h2><p class="fraco">Poltronas vendidas sobre as oferecidas</p><div><div class="barra" th:each="b : ${relatorio.horarios()}"><span th:text="${b.rotulo()}"></span><strong th:text="${b.valor()}"></strong><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect height="10" fill="#0e5a4e" th:attr="width=${b.largura()}"/></svg></div></div></div>
+        </div>
+        <div class="pilha"><h2>Por filme</h2>
+        <div class="rolar"><table class="cartoes">
+            <thead><tr><th scope="col">Filme</th><th scope="col">Sessões</th><th scope="col">Ingressos</th><th scope="col">Ocupação</th><th scope="col">Receita</th></tr></thead>
+            <tbody><tr th:each="s : ${relatorio.filmes()}">
+                <td><strong th:text="${s.nome()}"></strong></td><td th:text="${s.sessoes()}"></td><td th:text="${s.ingressos()}"></td><td th:text="${s.ocupacao}"></td><td th:text="${s.receitaFormatada}"></td>
+            </tr></tbody>
+        </table></div></div>
+        <div class="pilha"><h2>Por cinema</h2>
+        <div class="rolar"><table class="cartoes">
+            <thead><tr><th scope="col">Cinema</th><th scope="col">Sessões</th><th scope="col">Ingressos</th><th scope="col">Ocupação</th><th scope="col">Receita</th></tr></thead>
+            <tbody><tr th:each="s : ${relatorio.cinemas()}">
+                <td><strong th:text="${s.nome()}"></strong></td><td th:text="${s.sessoes()}"></td><td th:text="${s.ingressos()}"></td><td th:text="${s.ocupacao}"></td><td th:text="${s.receitaFormatada}"></td>
+            </tr></tbody>
+        </table></div></div>
+        </th:block>
+        <div th:if="${relatorio != null and relatorio.total().sessoes() == 0}" class="vazio"><h2>Nenhuma sessão nesse período</h2></div>
+    </div></section>
+</main>
+</body>
+</html>

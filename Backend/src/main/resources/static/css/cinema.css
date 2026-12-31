@@ -232,12 +232,18 @@ td .linha{gap:8px}.num{text-align:right;font-variant-numeric:tabular-nums}
 
 /* links soltos têm a mesma área de toque dos botões */
 .linha>a:not(.bt),.ficha p>a,.painel p>a,td a:not(.bt),.programa h2 a,a.acao{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
-.cresce{flex:1 1 220px;width:auto}.curto{max-width:360px}.centro{justify-content:center}.quebra{overflow-wrap:anywhere}
+.cresce{flex:1 1 220px;width:auto}.curto{max-width:360px}.centro{justify-content:center}.centralizado{text-align:center;margin-inline:auto}.quebra{overflow-wrap:anywhere}
 .foto{width:30px;height:30px;border-radius:50%;object-fit:cover}.foto.grande{width:96px;height:96px;border:5px solid var(--branco)}
 .foto.letra{display:grid;place-items:center;background:var(--verde);color:var(--branco);font:800 3rem/1 var(--titulo)}
-td form,.linha form{display:contents}
+td form,.linha form{display:contents}td form.nome{display:flex;gap:8px;flex-wrap:wrap}
+
+/* notas */
+.media{font-weight:700;white-space:nowrap}
+.estrelas{display:inline-flex}.estrelas button{width:44px;height:44px;padding:0;border:0;background:none;color:#8a7a87;font:1.7rem/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+.estrelas .cheia,.estrelas:hover button{color:var(--vermelho)}.estrelas button:hover~button{color:#8a7a87}
 
 /* cabine de administração */
+.periodo{display:flex;gap:14px;flex-wrap:wrap;align-items:end}.periodo>div{flex:1 1 170px}.situacao{max-width:260px}
 .atalhos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .atalhos .bt{justify-content:flex-start;min-height:60px;text-align:left}
 .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,auto));justify-content:space-between;gap:24px;margin:0}
