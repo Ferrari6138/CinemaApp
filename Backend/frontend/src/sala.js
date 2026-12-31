@@ -1,4 +1,4 @@
-import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, carregarFonte} from './base.js';
+import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, aparelhoFraco, carregarFonte} from './base.js';
 import * as T from './texturas.js';
 import {projecao} from './projecao.js';
 import {som} from './som.js';
@@ -198,7 +198,7 @@ export async function sala(alvo, op) {
 
   // materiais físicos, cada um com o seu par simples para aparelhos que não dão conta
   const pares = new Map(), pelo = {value: 0};
-  let fisicos = !((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2);
+  let fisicos = !aparelhoFraco(r);
   const material = (cor, aspero, {metal = 0, map = null, relevo = null, forca = 1, veludo = false, tons = false} = {}) => {
     const rico = new THREE.MeshStandardMaterial({color: cor, roughness: aspero, metalness: metal, map, bumpMap: relevo, bumpScale: forca, vertexColors: tons});
     // o veludo clareia nas bordas, onde se vê o pelo de lado
@@ -306,7 +306,11 @@ export async function sala(alvo, op) {
   const rodas = new THREE.InstancedMesh(geometriaCadeira(), material('#ffffff', .5, {metal: .2}), comVaga.length);
   const cabecas = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 9, 6).scale(.92, 1.16, 1.02), material('#ffffff', .9), ids.length);
   const ombros = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.15, .22, 2, 8).rotateZ(Math.PI / 2), material('#ffffff', .9), ids.length);
-  for (const o of [poltronas, rodas, cabecas, ombros]) o.castShadow = o.receiveShadow = true;
+  // quem projeta a sombra é um molde invisível de duas caixas por poltrona: a poltrona inteira dobraria o trabalho do quadro
+  const moldes = new THREE.InstancedMesh(mergeGeometries([new THREE.BoxGeometry(.52, .74, .16).rotateX(.16).translate(0, .8, .29), new THREE.BoxGeometry(.6, .3, .5).translate(0, .52, .03)]), new THREE.MeshBasicMaterial({colorWrite: false, depthWrite: false}), comPoltrona.length);
+  moldes.castShadow = true;
+  for (const o of [rodas, cabecas, ombros]) o.castShadow = o.receiveShadow = true;
+  poltronas.receiveShadow = true;
   vagas.receiveShadow = true;
   // sombra de contato: sem ela, as poltronas parecem flutuar
   espalhar(comPoltrona.map(id => { const q = posicao(id); return [.92, 1.15, q.x, q.y + .012, q.z + .12, -Math.PI / 2, 0, 0, 0]; }), new THREE.MeshBasicMaterial({map: luzRedonda, transparent: true, opacity: .8, depthWrite: false}));
@@ -332,6 +336,7 @@ export async function sala(alvo, op) {
     cabecas.count = ombros.count = gente;
     for (const s of placas) s.visible = !vista;
     for (const o of [poltronas, vagas, rodas, cabecas, ombros]) { if (!o.count) continue; o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }
+    moldes.instanceMatrix.copy(poltronas.instanceMatrix); moldes.instanceMatrix.needsUpdate = true; moldes.computeBoundingSphere();
     poltronas.computeBoundingSphere(); vagas.computeBoundingSphere(); r.shadowMap.needsUpdate = true; p.sujo = true;
   }
   // símbolo sobre cada lugar acessível e uma placa com o nome; somem para quem está sentado, para não tapar a tela
@@ -368,7 +373,7 @@ export async function sala(alvo, op) {
     vertexShader: 'attribute float fase; uniform float tempo, alto; varying float v; void main() { vec3 q = position + vec3(sin(tempo * .13 + fase * 40.), sin(tempo * .09 + fase * 70.), cos(tempo * .11 + fase * 55.)) * .22; vec4 m = modelViewMatrix * vec4(q, 1.); v = pow(.5 + .5 * sin(tempo * (.5 + fase) + fase * 60.), 3.); gl_Position = projectionMatrix * m; gl_PointSize = clamp(alto * .011 / -m.z, 1., 6.); }',
     fragmentShader: 'uniform float forcaPo; uniform vec3 corPo; varying float v; void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(corPo * forcaPo * v * smoothstep(.5, .1, d), 1.); }'}));
   po.frustumCulled = false; cena.add(po);
-  cena.add(poltronas, vagas, rodas, cabecas, ombros); pintar();
+  cena.add(poltronas, moldes, vagas, rodas, cabecas, ombros); pintar();
 
   // sala acesa enquanto se escolhe; no escuro, só a tela ilumina
   let escuro = 0;

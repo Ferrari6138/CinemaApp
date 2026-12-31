@@ -17,6 +17,13 @@ export function temWebGL() {
   } catch { return false; }
 }
 
+/** Aparelho que já deve começar com os materiais simples: pouca memória, poucos núcleos ou 3D desenhado pelo processador. */
+export function aparelhoFraco(r) {
+  if ((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2) return true;
+  const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  return /swiftshader|llvmpipe|software|basic render/i.test(String(info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+}
+
 export const carregarFonte = () => document.fonts?.load('800 60px "Big Shoulders Display"').catch(() => {}) ?? Promise.resolve();
 
 export function tela(l, a) {

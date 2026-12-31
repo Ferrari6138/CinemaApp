@@ -1,4 +1,4 @@
-import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, carregarFonte} from './base.js';
+import {THREE, COR, palco, cartaz, tela, textura, escrever, semMovimento, suave, carregarFonte, aparelhoFraco} from './base.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from './texturas.js';
 
@@ -77,7 +77,7 @@ export async function fachada(alvo, op) {
 
   // cada material físico tem o seu par simples, para aparelhos que não dão conta
   const pares = new Map();
-  let fisicos = !((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2);
+  let fisicos = !aparelhoFraco(r);
   const material = (cor, aspero = .8, {metal = 0, map = null, relevo = null, forca = 1, ...extra} = {}) => {
     const rico = new THREE.MeshStandardMaterial({color: cor, roughness: aspero, metalness: metal, map, bumpMap: relevo, bumpScale: forca, ...extra}), leve = new THREE.MeshLambertMaterial({color: cor, map, ...extra});
     pares.set(rico, leve); pares.set(leve, rico);

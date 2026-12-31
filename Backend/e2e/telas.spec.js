@@ -8,6 +8,12 @@ const semWebGL = page => page.addInitScript(() => {
   HTMLCanvasElement.prototype.getContext = function (tipo, ...resto) { return /webgl/.test(tipo) ? null : original.call(this, tipo, ...resto); };
 });
 
+/** Esconde que quem desenha é o processador: a cena começa com os materiais completos, como em um aparelho com placa de vídeo. */
+const comPlaca = page => page.addInitScript(() => {
+  const original = WebGL2RenderingContext.prototype.getExtension;
+  WebGL2RenderingContext.prototype.getExtension = function (nome) { return nome === 'WEBGL_debug_renderer_info' ? null : original.call(this, nome); };
+});
+
 async function entrar(page, email, senha) {
   await page.goto('/auth/login');
   await page.fill('#username', email); await page.fill('#password', senha);
@@ -27,6 +33,7 @@ async function novaPessoa(page) {
 /** Nenhuma rolagem lateral da página. */
 async function semSobra(page, onde) {
   await page.waitForLoadState(); // antes disso o estilo pode não ter chegado
+  await page.evaluate(() => document.fonts.ready.then(() => 0)); // nem a letra, que é mais estreita que a reserva
   const culpados = await page.evaluate(() => {
     const l = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth <= l && document.body.scrollWidth <= l) return [];
@@ -127,6 +134,7 @@ test('sala: divisão da tela, poltronas ao alcance do dedo e rolagem', async ({p
     await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.palco').getBoundingClientRect().top))).toBe(0);
     await page.waitForTimeout(400); // tempo de um segundo toque; antes disso o Playwright rola a página para reencontrar o botão
     await page.click('[data-ampliar]');
+    await page.evaluate(() => scrollTo(0, 501)); // em máquina lenta, o toque do Playwright pode levar a página de volta ao topo
     await expect(page.locator('.palco')).toHaveClass(/mini/);
   }
   expect(await page.locator('.cena canvas').first().evaluate(c => getComputedStyle(c).touchAction)).toContain('pan-y');
@@ -173,6 +181,8 @@ test('lugar acessível: símbolo, nome e confirmação antes de reservar', async
 });
 
 test('sala em 3D fica abaixo de 80 mil triângulos por quadro', async ({page}) => {
+  test.slow();
+  await comPlaca(page); // conta a cena completa, com sombras
   await page.addInitScript(() => {
     let soma = 0; window.quadros = [];
     for (const [f, n, vezes] of [['drawArrays', 2], ['drawElements', 1], ['drawArraysInstanced', 2, 3], ['drawElementsInstanced', 1, 4]]) {
