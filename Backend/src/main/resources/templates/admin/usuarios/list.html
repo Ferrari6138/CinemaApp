@@ -24,6 +24,11 @@
                     </div></td>
             </tr></tbody>
         </table></div>
+        <nav th:if="${paginas.totalPages > 1}" class="linha entre" aria-label="Páginas">
+            <a th:if="${paginas.hasPrevious()}" class="bt claro mini" rel="prev" th:href="@{/admin/usuarios(busca=${busca},pagina=${paginas.number})}">Página anterior</a>
+            <span th:text="${'Página ' + (paginas.number + 1) + ' de ' + paginas.totalPages + ', ' + paginas.totalElements + ' usuários'}"></span>
+            <a th:if="${paginas.hasNext()}" class="bt claro mini" rel="next" th:href="@{/admin/usuarios(busca=${busca},pagina=${paginas.number + 2})}">Próxima página</a>
+        </nav>
         <p th:if="${usuarios.empty}">Nenhum usuário encontrado.</p>
     </div></section>
 </main>

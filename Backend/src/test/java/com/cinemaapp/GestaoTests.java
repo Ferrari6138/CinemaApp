@@ -97,6 +97,19 @@ class GestaoTests {
         return reservas.save(r);
     }
 
+    // ---------- usuários ----------
+
+    @Test
+    void listaDeUsuariosTemPaginas() throws Exception {
+        String marca = "pag" + UUID.randomUUID();
+        for (int i = 0; i < 27; i++) usuarios.save(new Usuario(String.format("%s %02d", marca, i), marca + i + "@example.com", "Senha12345"));
+        mvc.perform(get("/admin/usuarios").param("busca", marca)).andExpect(status().isOk())
+                .andExpect(content().string(containsString(marca + " 24"))).andExpect(content().string(not(containsString(marca + " 25"))))
+                .andExpect(content().string(containsString("Página 1 de 2, 27 usuários")));
+        mvc.perform(get("/admin/usuarios").param("busca", marca).param("pagina", "2"))
+                .andExpect(content().string(containsString(marca + " 26"))).andExpect(content().string(not(containsString(marca + " 24"))));
+    }
+
     // ---------- sessões ----------
 
     @Test

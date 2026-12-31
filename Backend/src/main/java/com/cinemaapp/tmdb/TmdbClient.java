@@ -3,10 +3,12 @@ package com.cinemaapp.tmdb;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -24,8 +26,16 @@ public class TmdbClient {
 
     public TmdbClient(@Value("${app.tmdb.base-url:https://api.themoviedb.org/3}") String baseUrl,
                       @Value("${app.tmdb.api-key:}") String apiKey) {
-        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(comLimite()).build();
         this.apiKey = apiKey;
+    }
+
+    // sem limite, um TMDB travado seguraria o gestor e a conexão com o banco indefinidamente
+    private static SimpleClientHttpRequestFactory comLimite() {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(Duration.ofSeconds(5));
+        fabrica.setReadTimeout(Duration.ofSeconds(10));
+        return fabrica;
     }
 
     public boolean isConfigured() {
