@@ -40,8 +40,9 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (e.request.mode === 'navigate') e.respondWith(pagina(e.request, url));
-  else if (BASE.includes(url.pathname)) e.respondWith(fetch(e.request).then(async r => {
-    if (r.ok) await (await caches.open(SITE)).put(url.pathname, r.clone());
+  else if (BASE.includes(url.pathname)) e.respondWith(fetch(e.request).then(r => {
+    // copia em paralelo: a página não espera por isso
+    if (r.ok) { const copia = r.clone(); e.waitUntil(caches.open(SITE).then(c => c.put(url.pathname, copia))); }
     return r;
   }).catch(() => caches.match(url.pathname).then(r => r ?? Response.error())));
 });

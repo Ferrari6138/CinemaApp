@@ -26,6 +26,7 @@ async function novaPessoa(page) {
 
 /** Nenhuma rolagem lateral da página. */
 async function semSobra(page, onde) {
+  await page.waitForLoadState(); // antes disso o estilo pode não ter chegado
   const culpados = await page.evaluate(() => {
     const l = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth <= l && document.body.scrollWidth <= l) return [];
@@ -36,6 +37,7 @@ async function semSobra(page, onde) {
 
 /** Botões, links de ação e campos com 44 px de altura; campos com fonte de 16 px. Links no meio de um texto corrido ficam de fora. */
 async function toques(page, onde) {
+  await page.waitForLoadState();
   await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
   const pequenos = await page.evaluate(() => [...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary')].filter(e => {
     if (e.matches('.lugar,.pular,.prosa p a,.dica a') || e.closest('[aria-hidden=true]')) return false;
