@@ -72,15 +72,27 @@ export function cartaz(filme, l = 400, a = 600) {
  * Persegue 60 quadros por segundo. Quando a cena fica abaixo disso, tenta um passo por vez: menos
  * resolução, materiais simples, menos resolução de novo. O passo que não ajuda é desfeito: um celular
  * em economia de energia, por exemplo, fica preso em 30 quadros e não ganha nada perdendo qualidade.
+ * Os passos que ajudaram valem por meia hora nesta aba, para a próxima página não engasgar de novo.
  */
-function ritmo(r, medir, p) {
+function ritmo(r, medir, p, nome) {
   const QUADROS = 40, LENTO = 1000 / 55;
   const resolucao = k => { r.setPixelRatio(k); medir(); };
   const menos = () => { const k = r.getPixelRatio(); if (k <= .75) return null; resolucao(Math.max(.75, k * .75)); return () => resolucao(k); };
   const simples = () => p.simplificar?.() ?? null;
   const passos = [menos, simples, menos, menos, menos];
-  let n = 0, soma = 0, anterior = 0, desfazer = null, inuteis = 0, travou = false;
+  const CHAVE = 'cine3d-' + nome, VALIDADE = 18e5;
+  let n = 0, soma = 0, anterior = 0, desfazer = null, inuteis = 0, travou = false, dados = 0, ajudaram = [];
+  const guardar = () => { try { sessionStorage.setItem(CHAVE, JSON.stringify({ajudaram, em: Date.now()})); } catch { /* sem armazenamento: recomeça em cada página */ } };
   return {
+    retomar() {
+      let antes = null;
+      try { antes = JSON.parse(sessionStorage.getItem(CHAVE)); } catch { /* idem */ }
+      if (!Array.isArray(antes?.ajudaram) || Date.now() - antes.em > VALIDADE) return;
+      ajudaram = antes.ajudaram.filter(i => passos[i]);
+      for (const i of ajudaram) passos[i]();
+      dados = Math.max(-1, ...ajudaram) + 1;
+      passos.splice(0, dados);
+    },
     zerar() { n = soma = 0; travou = false; },
     quadro(ms) {
       if (!passos.length && !desfazer) return;
@@ -92,19 +104,19 @@ function ritmo(r, medir, p) {
       const media = soma / n; n = soma = 0;
       if (desfazer) {
         if (media > anterior * .92) { desfazer(); if (++inuteis === 2) passos.length = 0; }
-        else inuteis = 0;
+        else { inuteis = 0; ajudaram.push(dados - 1); guardar(); }
         desfazer = null;
         return;
       }
       if (media <= LENTO) return;
       anterior = media;
-      while (passos.length && !desfazer) desfazer = passos.shift()();
+      while (passos.length && !desfazer) { dados++; desfazer = passos.shift()(); }
     }
   };
 }
 
 /** Renderizador, câmera e laço de animação que só trabalha quando a cena está visível. */
-export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
+export function palco(alvo, fov, {aoPerder, aoVoltar, nome = 'cena'} = {}) {
   const r = new THREE.WebGLRenderer({antialias: true, powerPreference: 'low-power'});
   r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
   r.domElement.setAttribute('aria-hidden', 'true'); // tudo o que a cena faz também existe em HTML
@@ -125,7 +137,7 @@ export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
   // a placa de vídeo pode derrubar a cena (aba em segundo plano, memória cheia); o three.js a refaz quando ela volta
   r.domElement.addEventListener('webglcontextlost', e => { if (p.fim) return; e.preventDefault(); p.perdido = true; r.domElement.hidden = true; aoPerder?.(); });
   r.domElement.addEventListener('webglcontextrestored', () => { if (p.fim) return; p.perdido = false; r.domElement.hidden = false; r.shadowMap.needsUpdate = true; p.aoRefazer?.(); medir(); aoVoltar?.(); });
-  const passo = ritmo(r, medir, p);
+  const passo = ritmo(r, medir, p, nome);
   const quadro = t => {
     if (p.fim) return;
     if (!alvo.isConnected) return p.destruir();
@@ -135,7 +147,7 @@ export function palco(alvo, fov, {aoPerder, aoVoltar} = {}) {
     const mexeu = p.aoQuadro?.(t / 1000, dt);
     if (mexeu || p.sujo) { p.sujo = false; r.render(cena, camera); if (seguidos) passo.quadro(ms); seguidos = true; } else seguidos = false;
   };
-  p.iniciar = () => { medir(); requestAnimationFrame(quadro); };
+  p.iniciar = () => { passo.retomar(); medir(); requestAnimationFrame(quadro); };
   p.destruir = () => {
     if (p.fim) return;
     p.fim = true; ro.disconnect(); io.disconnect();

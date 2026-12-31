@@ -29,7 +29,7 @@ function letreiro(l, a) {
 /** Fachada de um cinema de rua. op: {filmes: [{id, titulo, imagem, horario}], aoAbrir(id)} */
 export async function fachada(alvo, op) {
   await carregarFonte();
-  const p = palco(alvo, 40, op), {cena, camera, r} = p, parado = semMovimento(), filmes = op.filmes;
+  const p = palco(alvo, 40, {...op, nome: 'fachada'}), {cena, camera, r} = p, parado = semMovimento(), filmes = op.filmes;
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
   const lambert = (cor, extra) => new THREE.MeshLambertMaterial({color: cor, ...extra}), basico = (cor, extra) => new THREE.MeshBasicMaterial({color: cor, ...extra});
   const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = !(m.isMeshBasicMaterial); cena.add(o); return o; };

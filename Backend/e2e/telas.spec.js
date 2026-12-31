@@ -196,6 +196,7 @@ test('mapa de calor: começa desligado, tem legenda e texto, e volta ao normal',
 
 for (const webgl of [true, false]) {
   test(`compra completa ${webgl ? 'com' : 'sem'} WebGL`, async ({page}) => {
+    if (webgl) test.slow(); // sem placa de vídeo, o processador desenha o 3D e a compra demora mais
     const erros = [];
     page.on('pageerror', e => erros.push(e.message));
     if (!webgl) await semWebGL(page);
@@ -233,6 +234,11 @@ test('aparelho que leva mais de um segundo por quadro também ganha a cena mais 
   await page.waitForSelector('.cena canvas');
   if (await page.locator('.cena canvas.plana').count()) test.skip(true, 'sem WebGL neste navegador');
   await expect.poll(() => page.locator('.cena canvas').evaluate(c => c.width / c.clientWidth), {timeout: 45_000}).toBeLessThan(.8);
+  // e a página seguinte já começa leve, sem engasgar de novo
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('cine3d-sala'))).not.toBeNull();
+  await page.reload();
+  await page.waitForSelector('.cena canvas');
+  await expect.poll(() => page.locator('.cena canvas').evaluate(c => c.width / c.clientWidth), {timeout: 1000}).toBeLessThan(.8);
 });
 
 test('a placa de vídeo cai e volta sem perder as poltronas', async ({page}) => {

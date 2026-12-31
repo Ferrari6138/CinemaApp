@@ -186,7 +186,7 @@ export async function imagemDaTela(filme) {
 export async function sala(alvo, op) {
   await carregarFonte();
   const [img, luzTela] = await imagemDaTela(op.filme);
-  const p = palco(alvo, 45, op), {cena, camera} = p, parado = semMovimento();
+  const p = palco(alvo, 45, {...op, nome: 'sala'}), {cena, camera} = p, parado = semMovimento();
   cena.background = new THREE.Color(COR.verdeFundo);
 
   // materiais físicos, cada um com o seu par simples para aparelhos que não dão conta
