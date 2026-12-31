@@ -240,7 +240,8 @@ test('aparelho que leva mais de um segundo por quadro também ganha a cena mais 
   // relógio de mentira: 1,2 s por quadro na resolução cheia, e menos conforme a cena diminui
   await page.addInitScript(() => {
     const rAF = window.requestAnimationFrame.bind(window); let t = 0;
-    window.requestAnimationFrame = f => rAF(() => { const c = document.querySelector('.cena canvas'); f(t += 1200 * (c?.clientWidth ? (c.width / c.clientWidth) ** 2 : 1)); });
+    window.requestAnimationFrame = f => rAF(() => { const c = document.querySelector('.cena canvas'); f(t += 1200 * (c?.clientWidth ? (c.width / c.clientWidth) ** 2 : 1));
+      if (c?.clientWidth && c.width !== 300) window.primeiroQuadro ??= c.width / c.clientWidth; }); // 300 é o canvas ainda sem medida
   });
   await page.goto('/reservas/sessao/1');
   await page.waitForSelector('.cena canvas');
@@ -250,7 +251,9 @@ test('aparelho que leva mais de um segundo por quadro também ganha a cena mais 
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('cine3d-sala'))).not.toBeNull();
   await page.reload();
   await page.waitForSelector('.cena canvas');
-  await expect.poll(() => page.locator('.cena canvas').evaluate(c => c.width / c.clientWidth), {timeout: 1000}).toBeLessThan(.8);
+  // vale o tamanho do primeiro quadro, e não o tempo que a máquina leva para montar a sala
+  const primeiro = await page.waitForFunction(() => window.primeiroQuadro, null, {timeout: 45_000});
+  expect(await primeiro.jsonValue()).toBeLessThan(.8);
 });
 
 test('a placa de vídeo cai e volta sem perder as poltronas', async ({page}) => {
