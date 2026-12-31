@@ -33,7 +33,9 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 - Cuidar de filmes, gêneros, sessões, cinemas, usuários e dos lugares acessíveis de cada sala
 - Importar filmes do TMDB com a classificação indicativa brasileira e completar a programação sozinho
 
-![Vista da tela a partir da poltrona escolhida](docs/sala.jpg)
+![Sala de cinema com a cortina fechada antes da sessão](docs/sessao.jpg)
+
+![A contagem do filme vista da poltrona](docs/sala.jpg)
 
 ![Painel do administrador](docs/cabine.jpg)
 

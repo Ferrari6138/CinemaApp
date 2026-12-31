@@ -90,6 +90,18 @@ test('sala: divisão da tela, poltronas ao alcance do dedo e rolagem', async ({p
   if (lado) expect((await caixa('.lado')).x).toBeGreaterThan(cena.x + cena.width - 2);
   else expect(cena.height + barra.height, 'cena e barra ocupam menos da metade').toBeLessThan(height / 2);
 
+  // sentado, os botões e o texto da poltrona deixam a tela do cinema à vista
+  await page.locator('[data-viver]:not([hidden])').waitFor({timeout: 60_000});
+  const tocarSemRolar = () => page.evaluate(() => document.querySelector('[data-seat=F5]').click());
+  await tocarSemRolar();
+  await expect(page.locator('[data-geral]')).toBeVisible();
+  expect((await caixa('[data-leitura]')).height, 'texto da poltrona sem virar uma coluna').toBeLessThan(80);
+  const texto = await caixa('[data-leitura]'), botoes = await caixa('.comandos .linha');
+  expect(botoes.height, 'botões em uma linha').toBeLessThan(60);
+  const meio = cena.y + cena.height * .5; // onde fica a tela do cinema
+  expect(texto.y + texto.height < meio || texto.y > meio, 'texto fora do meio da cena').toBe(true);
+  await tocarSemRolar();
+
   const passo = await page.evaluate(() => {
     const p = s => document.querySelector(`[data-seat=${s}]`).getBoundingClientRect();
     return Math.min(p('B2').left - p('B1').left, p('C1').top - p('B1').top);

@@ -134,8 +134,11 @@ form.filtros{flex-wrap:nowrap}form.filtros select{width:auto}
 .sala .palco.grande{top:0}
 .sala .palco.mini .cena{top:calc(var(--alto) - var(--mini));height:var(--mini)}
 .sala .cena canvas{cursor:grab}
-.sala .comandos{position:absolute;left:max(10px,env(safe-area-inset-left));right:10px;bottom:10px;display:flex;gap:6px 10px;align-items:end;justify-content:space-between;pointer-events:none}.sala .comandos>*{pointer-events:auto}
-.sala .comandos .linha{gap:6px;flex:none}
+.sala .comandos{position:absolute;left:max(10px,env(safe-area-inset-left));right:10px;bottom:10px;display:flex;gap:6px 10px;flex-wrap:wrap;align-items:end;justify-content:space-between;pointer-events:none}.sala .comandos>*{pointer-events:auto}
+.sala .comandos .linha{gap:6px;margin-left:auto;justify-content:end}.sala .comandos .leitura{flex:0 1 auto;min-width:min(12rem,100%)}
+@media(max-width:389px),(max-height:480px){.sala .comandos .bt{padding-inline:7px;font-size:.8rem}}
+/* cena pequena: o texto da poltrona vai para o teto da sala e deixa o filme à vista */
+@media(max-width:599px),(max-height:480px){.sala .palco:not(.mini) .comandos{top:10px;align-content:space-between}.sala .palco:not(.mini) .comandos .linha{flex:0 0 100%}}
 .sala .palco.mini :is([data-geral],[data-pausar],[data-viver]){display:none}
 .sala .cena{isolation:isolate}.sala .cena::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,#0000 52%,#0007 100%)}
 html:has(.imersivo){overflow:hidden}
@@ -188,7 +191,7 @@ html:has(.imersivo){overflow:hidden}
  .sala .lado{padding:clamp(20px,3vw,40px) clamp(16px,2.4vw,36px) 0;gap:20px}.sala .lado>:not(.quadro):not(.fechar){margin-inline:0}
  .mapa{grid-template-columns:20px repeat(5,var(--lugar)) 14px repeat(5,var(--lugar))}.fechar{margin-inline:0;padding-inline:0}.total{font-size:2.4rem}
 }
-@media(orientation:landscape) and (max-height:480px){.sala .lado{padding-top:12px;gap:12px}.fechar{padding-block:6px max(6px,env(safe-area-inset-bottom))}.fechar .total{font-size:1.6rem}.sala .comandos{flex-direction:column;align-items:flex-start}}
+@media(orientation:landscape) and (max-height:480px){.sala .lado{padding-top:12px;gap:12px}.fechar{padding-block:6px max(6px,env(safe-area-inset-bottom))}.fechar .total{font-size:1.6rem}}
 
 /* bilhete */
 .bilhete{perspective:1200px;max-width:860px;margin-inline:auto}
