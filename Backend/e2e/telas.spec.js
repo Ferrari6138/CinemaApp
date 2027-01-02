@@ -247,6 +247,7 @@ for (const webgl of [true, false]) {
 }
 
 test('aparelho que leva mais de um segundo por quadro também ganha a cena mais leve', async ({page}) => {
+  test.slow();
   // relógio de mentira: 1,2 s por quadro na resolução cheia, e menos conforme a cena diminui
   await page.addInitScript(() => {
     const rAF = window.requestAnimationFrame.bind(window); let t = 0;
@@ -258,7 +259,8 @@ test('aparelho que leva mais de um segundo por quadro também ganha a cena mais 
   if (await page.locator('.cena canvas.plana').count()) test.skip(true, 'sem WebGL neste navegador');
   await expect.poll(() => page.locator('.cena canvas').evaluate(c => c.width / c.clientWidth), {timeout: 45_000}).toBeLessThan(.8);
   // e a página seguinte já começa leve, sem engasgar de novo
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('cine3d-sala'))).not.toBeNull();
+  // o passo só é guardado depois de alguns quadros que provam a melhora, e sem placa cada um pode levar mais de 1 s
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('cine3d-sala')), {timeout: 45_000}).not.toBeNull();
   await page.reload();
   await page.waitForSelector('.cena canvas');
   // vale o tamanho do primeiro quadro, e não o tempo que a máquina leva para montar a sala
