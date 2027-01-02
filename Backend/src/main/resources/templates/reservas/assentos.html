@@ -7,7 +7,7 @@
 <body>
 <main>
     <form class="sala verde" data-sala
-          th:attr="data-filme=${sessao.filme.id}, data-titulo=${sessao.filme.titulo}, data-imagem=${sessao.filme.capaUrl}, data-preco=${sessao.filme.preco}"
+          th:attr="data-sessao=${sessao.id}, data-filme=${sessao.filme.id}, data-titulo=${sessao.filme.titulo}, data-imagem=${sessao.filme.capaUrl}, data-preco=${sessao.filme.preco}"
           th:action="${user != null} ? @{/reservas/nova} : @{/reservas/sessao/{id}/continuar(id=${sessao.id})}" th:method="${user != null} ? 'post' : 'get'">
         <div class="palco">
             <div class="cena"></div>

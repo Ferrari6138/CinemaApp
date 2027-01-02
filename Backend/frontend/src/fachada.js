@@ -17,25 +17,39 @@ function calcada() {
   return [t, T.relevo(b)];
 }
 
-/** Céu do fim da tarde, com nuvens acesas por baixo pelo sol que já se pôs. */
-function ceuDaTarde() {
-  const faixas = [[0, [13, 58, 78]], [.4, [52, 128, 138]], [.62, [214, 168, 138]], [.8, [250, 158, 112]], [1, [236, 112, 92]]];
+// O céu de cada hora do cinema. Entre uma hora e outra, as cores se misturam.
+const TARDE = {faixas: [[13, 58, 78], [52, 128, 138], [214, 168, 138], [250, 158, 112], [236, 112, 92]], nuvem: [[255, 190, 162], [118, 112, 138]], sol: ['#ffb27a', 2.2], lado: [-13, 9, 15], ceu: ['#cfe0ea', '#7a4a50', 1.5], acesa: 1, predio: ['#2d6f7c', '#a98a86'], estrelas: 0};
+const NOITE = {faixas: [[5, 18, 32], [10, 36, 54], [26, 58, 76], [54, 66, 86], [78, 62, 80]], nuvem: [[56, 76, 98], [24, 40, 58]], sol: ['#9fc4e6', .55], lado: [8, 14, 12], ceu: ['#6c8db0', '#4a2f3c', .75], acesa: 1.15, predio: ['#0f2b3c', '#2c3446'], estrelas: 1};
+const MANHA = {faixas: [[48, 104, 130], [128, 170, 178], [240, 200, 178], [253, 204, 166], [250, 176, 152]], nuvem: [[255, 222, 204], [170, 160, 176]], sol: ['#ffc79e', 1.9], lado: [14, 8, 14], ceu: ['#dbe8ee', '#8a5f60', 1.5], acesa: .6, predio: ['#5d97a2', '#c9aaa2'], estrelas: 0};
+const DIA = {faixas: [[30, 120, 152], [86, 168, 186], [156, 206, 210], [222, 226, 208], [248, 220, 196]], nuvem: [[255, 253, 246], [190, 208, 214]], sol: ['#fff0d6', 3.1], lado: [7, 16, 13], ceu: ['#e4f3f6', '#a07c72', 1.9], acesa: .16, predio: ['#7fb0b8', '#cdbfb4'], estrelas: 0};
+const HORAS = [[0, NOITE], [5, NOITE], [6.3, MANHA], [8.5, DIA], [15.5, DIA], [17.6, TARDE], [18.7, TARDE], [20, NOITE], [24, NOITE]];
+/** hora de 0 a 24, com fração. */
+export function ceuDaHora(hora) {
+  const n = Math.max(1, HORAS.findIndex(([h]) => h >= hora)), [h1, a] = HORAS[n - 1], [h2, b] = HORAS[n], k = Math.max(0, Math.min(1, (hora - h1) / (h2 - h1)));
+  const entre = (x, y) => typeof x === 'number' ? x + (y - x) * k : typeof x === 'string' ? '#' + new THREE.Color(x).lerp(new THREE.Color(y), k).getHexString() : x.map((v, i) => entre(v, y[i]));
+  return Object.fromEntries(Object.keys(a).map(c => [c, entre(a[c], b[c])]));
+}
+
+/** Céu com nuvens; no fim do dia, elas se acendem por baixo com o sol que já se pôs. */
+function pintarCeu(m) {
+  const faixas = [0, .4, .62, .8, 1].map((v, i) => [v, m.faixas[i]]);
   const c = T.pontos(1024, 512, (u, v) => {
     const n = faixas.findIndex(f => f[0] >= v) || 1, [a, x] = faixas[n - 1], [b, y] = faixas[n], k = (v - a) / (b - a), base = x.map((q, i) => q + (y[i] - q) * k);
     const densa = T.ruido(u * 1.5, v * 4.2) * .65 + T.ruido(u * 4 + .3, v * 11) * .35, nuvem = Math.max(0, Math.min(1, (densa - .47) * 5)) * Math.min(1, v * 2.2);
-    const embaixo = Math.max(0, Math.min(1, (densa - T.ruido(u * 1.5, v * 4.2 + .05)) * 5 + .55)), luz = [255, 176 + 30 * embaixo, 150 + 25 * embaixo], sombra = [118, 112, 138];
+    const embaixo = Math.max(0, Math.min(1, (densa - T.ruido(u * 1.5, v * 4.2 + .05)) * 5 + .55)), [luz, sombra] = m.nuvem;
     return base.map((q, i) => (q + ((sombra[i] + (luz[i] - sombra[i]) * embaixo) - q) * nuvem * .8) / 255);
   });
+  if (m.estrelas > .05) { const g = c.getContext('2d'); for (let i = 0; i < 260; i++) { const y = T.acaso(i, 41) ** 1.4 * 330; g.fillStyle = `rgba(255,246,224,${m.estrelas * (1 - y / 360) * (.25 + T.acaso(i, 42) * .75)})`; g.beginPath(); g.arc(T.acaso(i, 40) * 1024, y, .5 + T.acaso(i, 43) * .7, 0, 7); g.fill(); } }
   return textura(c);
 }
 
-/** Prédio ao longe: concreto na bruma, com algumas janelas acesas. */
-function predio(semente) {
-  const [c, g] = tela(128, 256), acesas = ['#ffd48a', '#ffe7b8', '#ffc06a'];
-  const d = g.createLinearGradient(0, 0, 0, 256); d.addColorStop(0, '#2d6f7c'); d.addColorStop(1, '#a98a86'); g.fillStyle = d; g.fillRect(0, 0, 128, 256);
+/** Prédio ao longe: concreto na bruma. Quanto mais tarde, mais janelas acesas. */
+function predio(semente, m) {
+  const [c, g] = tela(128, 256), acesas = ['#ffd48a', '#ffe7b8', '#ffc06a'], corte = 1 - .26 * Math.min(1, m.acesa);
+  const d = g.createLinearGradient(0, 0, 0, 256); d.addColorStop(0, m.predio[0]); d.addColorStop(1, m.predio[1]); g.fillStyle = d; g.fillRect(0, 0, 128, 256);
   for (let y = 0; y < 16; y++) {
     g.fillStyle = 'rgba(8,38,48,.2)'; g.fillRect(0, y * 16 + 14, 128, 2);
-    for (let x = 0; x < 8; x++) { const a = T.acaso(x + semente * 13, y + semente * 7); g.fillStyle = a > .74 ? acesas[a * 97 % 3 | 0] : `rgba(10,42,54,${.35 + a * .3})`; g.fillRect(x * 16 + 4, y * 16 + 4, 8, 8); if (a > .74 && a < .87) { g.fillStyle = 'rgba(120,60,30,.35)'; g.fillRect(x * 16 + 4, y * 16 + 4, 4, 8); } }
+    for (let x = 0; x < 8; x++) { const a = T.acaso(x + semente * 13, y + semente * 7), luz = a > corte; g.fillStyle = luz ? acesas[a * 97 % 3 | 0] : `rgba(10,42,54,${.35 + a * .3})`; g.fillRect(x * 16 + 4, y * 16 + 4, 8, 8); if (luz && a < .87) { g.fillStyle = 'rgba(120,60,30,.35)'; g.fillRect(x * 16 + 4, y * 16 + 4, 4, 8); } }
   }
   return textura(c);
 }
@@ -54,6 +68,9 @@ function cacho() {
   return textura(c);
 }
 
+/** Quantas pessoas cabem na fila sem tapar os cartazes. */
+const FILA_MAXIMA = 14;
+
 function letreiro(l, a) {
   const [c, g] = tela(l, a), t = textura(c);
   return {t, escreva(cima, baixo) {
@@ -69,11 +86,13 @@ function letreiro(l, a) {
   }};
 }
 
-/** Fachada de um cinema de rua. op: {filmes: [{id, titulo, imagem, horario}], aoAbrir(id)} */
+/** Fachada de um cinema de rua. op: {filmes: [{id, titulo, imagem, horario}], hora, chegando, aoAbrir(id)} */
 export async function fachada(alvo, op) {
   await carregarFonte();
   const p = palco(alvo, 40, {...op, nome: 'fachada', exposicao: 1.05}), {cena, camera, r} = p, parado = semMovimento(), filmes = op.filmes;
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
+
+  const momento = ceuDaHora(op.hora ?? 18);
 
   // cada material físico tem o seu par simples, para aparelhos que não dão conta
   const pares = new Map();
@@ -88,20 +107,21 @@ export async function fachada(alvo, op) {
   r.domElement.dataset.materiais = fisicos ? 'fisicos' : 'simples';
   // o que tem luz própria não passa pela curva do filme: a cor do cartaz é a cor do cartaz
   const basico = (cor, extra) => new THREE.MeshBasicMaterial({color: cor, toneMapped: false, ...extra});
-  const soma = (cor, map, opacity = 1) => basico(cor, {map, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false});
+  // de dia, as luzes do cinema quase não se notam
+  const soma = (cor, map, opacity = 1) => basico(cor, {map, opacity: opacity * (.12 + .88 * momento.acesa), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false});
   const add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = !m.isMeshBasicMaterial; cena.add(o); return o; };
   const caixa = (l, a, f, m, x, y, z) => add(new THREE.BoxGeometry(l, a, f), m, x, y, z);
   const luzRedonda = T.brilho(), leque = T.facho();
   const luzEm = (l, a, m, x, y, z, deitada) => { const g = new THREE.PlaneGeometry(l, a); if (deitada) g.rotateX(-Math.PI / 2); return add(g, m, x, y, z); };
 
   // céu e cidade
-  cena.background = ceuDaTarde();
+  cena.background = pintarCeu(momento);
   const refletir = () => {
     const mini = new THREE.Scene(), pm = new THREE.PMREMGenerator(r), bola = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 12), new THREE.MeshBasicMaterial({map: cena.background, side: THREE.BackSide})), chao = new THREE.Mesh(new THREE.CircleGeometry(19, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({color: '#4a3d48'}));
     chao.position.y = -2; mini.add(bola, chao); cena.environment = pm.fromScene(mini, .04).texture; cena.environmentIntensity = .55; pm.dispose(); bola.geometry.dispose(); chao.geometry.dispose();
   };
   refletir(); p.aoRefazer = () => { refletir(); p.sujo = true; };
-  const cidade = [0, 1, 2].map(i => basico('#ffffff', {map: predio(i)}));
+  const cidade = [0, 1, 2].map(i => basico('#ffffff', {map: predio(i, momento)}));
   [[-15, 11], [-11.6, 14], [11.4, 12.5], [15, 9.5], [19, 13], [-19.5, 9], [-23, 12], [23, 10.5]].forEach(([x, a], i) => {
     add(new THREE.BoxGeometry(3.4, a, 2), cidade[i % 3], x, a / 2, -7 - i % 2);
     if (i % 3 === 0) add(new THREE.CylinderGeometry(.03, .03, 1.8, 5), basico('#27515c'), x, a + .9, -7);
@@ -124,7 +144,7 @@ export async function fachada(alvo, op) {
   // janelas redondas, acesas por dentro
   const [cj, gj] = tela(128, 128), gd = gj.createRadialGradient(64, 78, 6, 64, 64, 66); gd.addColorStop(0, '#fff2c4'); gd.addColorStop(.6, '#ffc873'); gd.addColorStop(1, '#b96a2e'); gj.fillStyle = gd; gj.fillRect(0, 0, 128, 128);
   gj.fillStyle = 'rgba(150,60,40,.5)'; gj.fillRect(0, 0, 26, 128); gj.fillRect(102, 0, 26, 128);
-  const janela = basico('#ffffff', {map: textura(cj)}), halo = soma('#ffa95c', luzRedonda, .55);
+  const janela = basico(new THREE.Color('#ffffff').multiplyScalar(.45 + .55 * Math.min(1, momento.acesa)), {map: textura(cj)}), halo = soma('#ffa95c', luzRedonda, .55);
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
     const x = s * (4.6 + i * 2.15);
     add(new THREE.TorusGeometry(.54, .09, 8, 32), claro, x, 5.7, .04); add(new THREE.CircleGeometry(.5, 32), janela, x, 5.7, .02);
@@ -270,11 +290,32 @@ export async function fachada(alvo, op) {
   }); petalas.instanceMatrix.needsUpdate = true; };
   vento(0); cena.add(petalas);
 
+  // a fila: uma figura para cada pessoa com ingresso para as próximas horas, até caber na calçada
+  const naFila = Math.min(FILA_MAXIMA, op.chegando ?? 0), fila = [];
+  if (naFila) {
+    const capsula = (r1, a, x, y, z, sx = 1, sz = 1) => new THREE.CapsuleGeometry(r1, a, 3, 8).scale(sx, 1, sz).translate(x, y, z);
+    const partes = [
+      [mergeGeometries([capsula(.15, .34, 0, 1.18, 0, 1.25, .8), capsula(.05, .42, -.23, 1.13, .02), capsula(.05, .42, .23, 1.13, .02)]), i => ['#8f2f22', '#1f6f8b', '#c98a1e', '#5a3a5b', '#e9dccb', '#2f6b54', '#31405c'][i * 5 % 7]],
+      [mergeGeometries([capsula(.075, .62, -.09, .46, 0), capsula(.075, .62, .09, .46, 0), new THREE.BoxGeometry(.11, .08, .26).translate(-.09, .04, .05), new THREE.BoxGeometry(.11, .08, .26).translate(.09, .04, .05)]), i => ['#232a3d', '#3c2f2a', '#4b5a70', '#1d1b22'][i * 3 % 4]],
+      [new THREE.SphereGeometry(.115, 14, 10).scale(.9, 1.16, 1).translate(0, 1.62, .01), i => ['#f0c5a4', '#8a5a3c', '#5b3826', '#d9a078', '#b57a52'][i * 3 % 5]],
+      [new THREE.SphereGeometry(.13, 14, 10, 0, 7, 0, 1.75).scale(.95, 1.12, 1.05).rotateX(-.35).translate(0, 1.64, -.01), i => ['#1c110e', '#3a2217', '#121214', '#6b4a2b', '#8d8a88'][i * 7 % 5]]
+    ].map(([g, tom]) => { const o = new THREE.InstancedMesh(g, material('#ffffff', .85), naFila), c = new THREE.Color(); for (let i = 0; i < naFila; i++) o.setColorAt(i, c.set(tom(i))); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; cena.add(o); return o; });
+    fila.push(...partes);
+  }
+  // cada um espera do seu jeito: muda o peso de perna, olha em volta
+  const esperar = t => { for (let i = 0; i < naFila; i++) {
+    const a = T.acaso(i, 61), b = T.acaso(i, 62);
+    obj.position.set(.95 + i * .62 + (i % 2 ? -.1 : 0) + Math.sin(t * (.25 + a * .2) + i * 3) * .03, 0, 2.15 + (b - .5) * .5); obj.scale.setScalar(.9 + a * .16);
+    obj.rotation.set(0, (i ? -1.35 : 3.1) + (a - .5) * 1.5 + Math.sin(t * .3 + i * 2) * .18, Math.sin(t * (.5 + b * .4) + i) * .018); obj.updateMatrix();
+    for (const o of fila) o.setMatrixAt(i, obj.matrix);
+  } for (const o of fila) o.instanceMatrix.needsUpdate = true; obj.scale.setScalar(1); };
+  esperar(0);
+
   // luz: o céu por cima, o último sol de lado e a marquise acesa
-  cena.add(new THREE.HemisphereLight('#cfe0ea', '#7a4a50', 1.5));
-  const sol = new THREE.DirectionalLight('#ffb27a', 2.2); sol.position.set(-13, 9, 15); sol.castShadow = true;
+  cena.add(new THREE.HemisphereLight(...momento.ceu));
+  const sol = new THREE.DirectionalLight(...momento.sol); sol.position.set(...momento.lado); sol.castShadow = true;
   Object.assign(sol.shadow.camera, {left: -14, right: 14, top: 14, bottom: -6}); sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -.0006; sol.shadow.normalBias = .03; sol.shadow.radius = 5; cena.add(sol);
-  const quente = new THREE.PointLight('#ffb45c', 45, 12, 1.7); quente.position.set(0, 2.95, 2.3); cena.add(quente);
+  const quente = new THREE.PointLight('#ffb45c', 45 * Math.max(.3, momento.acesa), 12, 1.7); quente.position.set(0, 2.95, 2.3); cena.add(quente);
   r.shadowMap.needsUpdate = true;
 
   // letreiro troca de filme sozinho
@@ -308,7 +349,7 @@ export async function fachada(alvo, op) {
       return true;
     }
     if (parado || pausado) return anda || Math.abs(rato.x - rato.vx) + Math.abs(rato.y - rato.vy) > .002;
-    piscar(t); vento(t);
+    piscar(t); vento(t); esperar(t);
     if ((trocar -= dt) < 0) { trocar = 4.5; mostrar(atual + 1); }
     return true;
   };

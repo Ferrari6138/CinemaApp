@@ -338,3 +338,56 @@ test('sem WebGL não se oferece viver a sessão', async ({page}) => {
   await expect(page.locator('.cena canvas')).toBeVisible({timeout: 60_000});
   await expect(page.locator('[data-viver]')).toBeHidden();
 });
+
+test('ir junto: dois aparelhos se veem, não disputam o lugar e sabem quem saiu', async ({page, browser}) => {
+  await semWebGL(page);
+  const contexto = await browser.newContext({viewport: page.viewportSize()}), amiga = await contexto.newPage();
+  await semWebGL(amiga);
+  await page.goto('/reservas/sessao/1');
+  await page.getByRole('button', {name: 'Ir junto com amigos'}).click();
+  await page.fill('#apelido', 'Ana <b>'); await page.getByRole('button', {name: 'Criar convite'}).click();
+  await expect(page.locator('.gente li')).toHaveCount(1);
+  await semSobra(page, 'grupo'); await toques(page, 'grupo');
+
+  await amiga.goto(new URL(await page.inputValue('[data-link] input')).href);
+  await expect(amiga.locator('[data-convite]')).toContainText('Você foi convidado');
+  await semSobra(amiga, 'convite'); await toques(amiga, 'convite');
+  await amiga.fill('#apelido', 'Bia'); await amiga.press('#apelido', 'Enter');
+  await expect(amiga.locator('.gente')).toContainText('Ana <b>'); // o apelido é texto, nunca código
+  expect(amiga.url()).not.toContain('junto=');
+
+  const [a] = await escolher(amiga, 1), lugar = page.locator(`[data-seat="${a}"]`);
+  await expect(lugar).toHaveAttribute('aria-label', new RegExp(`^(Poltrona) ${a}, com Bia$`));
+  await lugar.dispatchEvent('click'); // aria-disabled: o Playwright não tocaria
+  await expect(page.locator('[data-leitura]')).toContainText(`escolheu a ${a}`);
+  await expect(lugar).toHaveAttribute('aria-pressed', 'false');
+
+  // recarregar não tira a pessoa do grupo nem perde a escolha
+  await amiga.reload();
+  await expect(amiga.locator('.gente li')).toHaveCount(2); await expect(amiga.locator('[data-escolha]')).toHaveText(a);
+  await amiga.getByRole('button', {name: 'Sair do grupo'}).click();
+  await expect(page.locator('.recado')).toContainText('Bia saiu.');
+  await expect(lugar).toHaveAttribute('aria-label', `Poltrona ${a}`);
+  await contexto.close();
+});
+
+test('ouvir daqui: diz em texto como o som chega e pode parar', async ({page}) => {
+  await semWebGL(page);
+  await page.goto('/reservas/sessao/1');
+  const b2 = page.locator('[data-seat=B2]'); await expect(b2).toBeVisible();
+  if (await b2.isEnabled()) await b2.click();
+  await page.getByRole('button', {name: 'Ouvir daqui'}).click();
+  await expect(page.locator('.ouvido')).toContainText(/Poltrona [A-J]\d+: Som/);
+  await semSobra(page, 'ouvir daqui'); await toques(page, 'ouvir daqui');
+  // no WebKit do Linux pode não haver saída de som; o texto vem do mesmo jeito
+  const parar = page.getByRole('button', {name: 'Parar o som'});
+  if (await parar.count()) { await parar.click(); await expect(page.getByRole('button', {name: 'Ouvir daqui'})).toBeVisible(); }
+});
+
+test('fachada viva: de madrugada, com fila cheia, continua leve e sem erro', async ({page}) => {
+  const erros = []; page.on('pageerror', e => erros.push(e.message));
+  await page.route('**/filmes', async r => { const x = await r.fetch(); await r.fulfill({response: x, body: (await x.text()).replace(/data-hora="[^"]*"/, 'data-hora="2.5"').replace(/data-chegando="[^"]*"/, 'data-chegando="300"')}); });
+  await page.goto('/filmes');
+  await expect(page.locator('.fachada.com-3d')).toHaveCount(1, {timeout: 60_000});
+  expect(erros).toEqual([]);
+});

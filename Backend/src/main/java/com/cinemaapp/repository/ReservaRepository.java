@@ -79,6 +79,10 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
             + " GROUP BY r.sessao.id")
     List<Object[]> somarOcupacaoPorSessao(@Param("agora") LocalDateTime agora);
 
+    @Query("SELECT COALESCE(SUM(r.quantidade), 0) FROM Reserva r WHERE r.status = 'CONFIRMADA' "
+            + "AND r.sessao.dataHora > :agora AND r.sessao.dataHora <= :ate")
+    long contarPessoasEntre(@Param("agora") LocalDateTime agora, @Param("ate") LocalDateTime ate);
+
     @Query("SELECT f.titulo, SUM(r.valorTotal) FROM Reserva r JOIN r.sessao s JOIN s.filme f WHERE r.status = 'CONFIRMADA' "
             + "GROUP BY f.id, f.titulo ORDER BY SUM(r.valorTotal) DESC")
     List<Object[]> somarReceitaPorFilme(Pageable pagina);

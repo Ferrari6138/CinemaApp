@@ -64,10 +64,14 @@ public class SecurityConfig {
                 // qualquer pessoa vê a programação e a sala; só é preciso entrar para comprar
                 .requestMatchers(HttpMethod.GET, "/", "/filmes", "/filmes/{id:\\d+}", "/filmes/em-breve", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/", "/filmes", "/filmes/{id:\\d+}", "/filmes/em-breve", "/reservas/sessao/{id:\\d+}", "/privacidade").permitAll()
+                // grupos de amigos: quem tem o convite participa, com ou sem conta
+                .requestMatchers(HttpMethod.POST, "/juntos", "/juntos/{codigo}", "/juntos/{codigo}/entrar", "/juntos/{codigo}/sair").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/sessoes/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
+            // só JSON, e nada ali usa o cookie da conta: um site de fora não ganha nada forjando o pedido
+            .csrf(csrf -> csrf.ignoringRequestMatchers("/juntos", "/juntos/**"))
             .formLogin(form -> form
                 .loginPage("/auth/login")
                 .loginProcessingUrl("/auth/login")

@@ -169,6 +169,14 @@ html:has(.imersivo){overflow:hidden}
 .lugar[data-nivel="4"]{color:#fff;box-shadow:inset 0 0 0 2px #fff}.legenda i[data-nivel="4"],.escala i[data-nivel="4"]{box-shadow:inset 0 0 0 2px #fff}
 .lugar[data-nivel][aria-pressed=true]{background:var(--amarelo)!important;color:var(--tinta);box-shadow:0 0 0 2px #fff}
 .calor{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}.calor .bt[aria-pressed=true]{background:var(--branco);color:var(--tinta);border-color:var(--branco)}
+.ouvido{flex:1 1 100%;font-size:.95rem}.ouvido b{display:inline-block;margin-left:10px;padding:2px 9px;background:var(--amarelo);color:var(--tinta)}.ouvido b:empty{display:none}
+/* ir junto: cada amigo tem uma cor e a inicial do nome, no mapa e na sala */
+.junto{display:grid;gap:12px;justify-items:start}.grupo{width:100%;display:grid;gap:12px;padding:16px;background:#ffffff12;border:2px solid #ffffff40}.grupo[hidden],.grupo [hidden]{display:none}
+.grupo>div{display:grid;gap:10px;justify-items:start}.grupo .linha{width:100%;flex-wrap:nowrap;gap:8px}.grupo .linha input{flex:1 1 0;min-width:0}.grupo .linha .bt{flex:none}
+.recado{font-weight:600}.recado:empty{display:none}
+.gente{list-style:none;margin:0;padding:0;display:grid;gap:8px;width:100%}.gente li{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.gente b{overflow-wrap:anywhere}
+.gente i{width:30px;height:30px;display:grid;place-items:center;border-radius:9px 9px 4px 4px;background:var(--amigo);color:var(--tinta);font-style:normal;font-weight:800}
+.lugar[data-amigo],.lugar[data-amigo]:hover{background:var(--amigo)!important;color:var(--tinta)!important;cursor:default;display:flex;align-items:center;justify-content:center;font-size:0;box-shadow:inset 0 0 0 2px #fff}.lugar[data-amigo]>*{display:none}.lugar[data-amigo]::after{content:attr(data-amigo);font-weight:800;font-size:15px}
 .escala{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:.92rem}.escala span{display:flex;gap:6px;align-items:center}.escala i{width:16px;height:16px;border-radius:5px 5px 2px 2px}
 @media(hover:hover){.lugar:hover:enabled:not([aria-pressed=true]){background:#ffb5c5}}
 .lugar[aria-pressed=true]{background:var(--amarelo);box-shadow:0 0 0 2px #fff}

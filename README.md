@@ -13,6 +13,9 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 - Ver a programação por dia, gênero e nome, sem precisar de conta
 - Sentar virtualmente em qualquer poltrona e ver a tela daquele lugar, com a distância em metros
 - Viver a sessão em tela cheia: a cortina fecha, as luzes baixam, a contagem aparece e o filme começa, com som
+- **Ir junto:** mandar um link para os amigos e escolher as poltronas na mesma sala em 3D, ao vivo, cada um no seu aparelho. Quando alguém começa a sessão, os outros entram no mesmo instante do filme
+- **Ouvir daqui:** escutar com fones como o som chega em cada poltrona, com direção, distância e eco, e ler o resultado em texto
+- **Fachada viva:** ver o céu na hora do cinema e, na calçada, uma pessoa na fila para cada ingresso das próximas horas, até 14
 - Pedir os melhores lugares juntos para o grupo ou pintar a sala pela qualidade da vista
 - Saber se a sessão é dublada, legendada ou com áudio original
 - Reservar lugar de cadeirante e acompanhante, com símbolo e nome no mapa e no 3D
@@ -37,6 +40,10 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 
 ![A contagem do filme vista da poltrona](docs/sala.jpg)
 
+![Três amigos escolhendo poltronas juntos, com o nome de cada um sobre o lugar](docs/junto.jpg)
+
+![A mesma fachada à noite, com a fila na calçada](docs/noite.jpg)
+
 ![Painel do administrador](docs/cabine.jpg)
 
 ![Programação, sala e ingresso no celular](docs/celular.jpg)
@@ -47,6 +54,8 @@ Um cinema de rua brasileiro que funciona no navegador. Você para na calçada, e
 |---|---|
 | Duas pessoas compram a mesma poltrona ao mesmo tempo | A sessão é travada no banco durante a reserva. Um teste dispara compras simultâneas e confere que só uma vence. |
 | Reserva que ninguém paga | Expira em dez minutos e libera a poltrona, sem depender de tarefa agendada para isso. |
+| Amigos escolhendo poltronas ao mesmo tempo | O grupo vive só na memória do servidor, sem conta e sem gravar apelidos. O convite é um código sorteado que fica depois do `#` no link, fora dos registros do servidor. Combinar não reserva: a venda continua passando pela trava da sessão. |
+| Som de cada lugar | A Web Audio API posiciona cada caixa da sala em volta de quem ouve, com o atraso e a perda da distância. Nenhuma gravação é baixada. |
 | Roubo ou adivinhação de conta | BCrypt, CSRF em todos os formulários, espera após cinco senhas erradas, e trocar a senha encerra os outros logins. |
 | Código malicioso na página | Content Security Policy sem nenhum código embutido. Um teste varre todas as telas. |
 | Arquivo perigoso disfarçado de foto | Toda imagem é aberta e regravada como JPEG com nome sorteado, o que também apaga a localização da foto. |

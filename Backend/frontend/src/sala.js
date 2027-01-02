@@ -67,13 +67,16 @@ export function placa(tipos) {
 }
 
 /** As n poltronas vizinhas livres com a melhor vista, sem separar o grupo pelo corredor. */
-export function melhores(todos, ocupados, n) {
-  let melhor = null, pontos = -1;
+/** n poltronas livres lado a lado, com a melhor vista. Com amigos na sala, ficar perto deles pesa mais que a vista. */
+export function melhores(todos, ocupados, n, amigos = []) {
+  let melhor = null, pontos = -Infinity;
+  const longe = (a, b) => Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) * 1.5 + Math.abs(a.slice(1) - b.slice(1));
   for (const a of todos) {
     const fila = a[0], c = +a.slice(1), grupo = Array.from({length: n}, (_, i) => fila + (c + i));
     if (grupo.some(g => !todos.includes(g) || ocupados.has(g))) continue;
     let p = grupo.reduce((s, g) => s + nota(g), 0) / n;
     if (n <= 5 && c <= 5 && c + n - 1 > 5) p -= .25;
+    if (amigos.length) p -= Math.min(...grupo.flatMap(g => amigos.map(f => longe(g, f)))) * .3;
     if (p > pontos) { pontos = p; melhor = grupo; }
   }
   return melhor;
@@ -317,22 +320,43 @@ export async function sala(alvo, op) {
   const cor = new THREE.Color(), oculto = new THREE.Matrix4().makeScale(0, 0, 0), altura = ids.map(() => 0);
   const roupas = ['#8e3f30', '#2b6072', '#94752f', '#5a3a5b', '#8f938a'], cabelos = ['#1c110e', '#321e13', '#121214', '#4c3320', '#6f5531'];
   let vista = null, pausado = false;
+  // o nome de cada amigo paira sobre a poltrona dele; some para quem está sentado, para não tapar a tela
+  const etiquetas = []; let nomeados = '';
+  function nomear() {
+    const grupos = new Map();
+    for (const [id, a] of op.amigos ?? []) { const g = grupos.get(a.cor) ?? {...a, ids: []}; g.ids.push(id); grupos.set(a.cor, g); }
+    const agora = JSON.stringify([...grupos.values()]);
+    if (agora !== nomeados) {
+      nomeados = agora;
+      for (const s of etiquetas.splice(0)) { cena.remove(s); s.material.map.dispose(); s.material.dispose(); }
+      for (const g of grupos.values()) {
+        const l = Math.min(384, 84 + [...g.nome].length * 32), [c, d] = tela(l, 116), q = g.ids.map(posicao), degrau = etiquetas.length % 3; // vizinhos ficam em alturas diferentes
+        d.fillStyle = g.cor; d.beginPath(); d.roundRect(0, 0, l, 92, 20); d.fill(); d.beginPath(); d.moveTo(l / 2 - 20, 90); d.lineTo(l / 2 + 20, 90); d.lineTo(l / 2, 114); d.fill();
+        escrever(d, g.nome, l / 2, 70, l - 34, 68, COR.tinta);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({map: textura(c), depthWrite: false, depthTest: false, toneMapped: false}));
+        s.scale.set(l / 226, 116 / 226, 1); s.renderOrder = 9; s.position.set(q.reduce((n, p) => n + p.x, 0) / q.length, q[0].y + 1.85 + degrau * .5, q[0].z); etiquetas.push(s); cena.add(s);
+      }
+    }
+    for (const s of etiquetas) s.visible = !vista;
+  }
   function pintar() {
     let gente = 0;
     ids.forEach((id, i) => {
       const q = posicao(id), oc = op.ocupados.has(id), sel = op.escolhidos.has(id);
       const tipo = especiais.get(id), k = comVaga.indexOf(id);
-      cor.set(sel ? COR.amarelo : oc ? '#2c5f55' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5');
+      const amigo = op.amigos?.get(id);
+      cor.set(sel ? COR.amarelo : amigo ? amigo.cor : oc ? '#2c5f55' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5');
       if (k < 0) { const n = comPoltrona.indexOf(id); poltronas.setMatrixAt(n, id === vista ? oculto : m4.makeTranslation(q.x, q.y + altura[i], q.z)); poltronas.setColorAt(n, cor); }
       else {
         vagas.setMatrixAt(k, m4.makeTranslation(q.x, q.y, q.z)); vagas.setColorAt(k, cor);
-        rodas.setMatrixAt(k, (oc || sel) && id !== vista ? m4.makeTranslation(q.x, q.y + .06, q.z) : oculto); rodas.setColorAt(k, cor);
+        rodas.setMatrixAt(k, (oc || sel || amigo) && id !== vista ? m4.makeTranslation(q.x, q.y + .06, q.z) : oculto); rodas.setColorAt(k, cor);
       }
-      if (!oc || id === vista) return;
+      if (!(oc || amigo) || id === vista) return;
       cabecas.setMatrixAt(gente, m4.makeTranslation(q.x + ((i * 7) % 5 - 2) * .012, q.y + 1.27 + (i * 3 % 4) * .012, q.z + .06));
       ombros.setMatrixAt(gente, m4.makeTranslation(q.x, q.y + .96, q.z + .08));
-      cabecas.setColorAt(gente, cor.set(cabelos[(i * 3) % 5])); ombros.setColorAt(gente++, cor.set(roupas[(i * 7) % 5]));
+      cabecas.setColorAt(gente, cor.set(cabelos[(i * 3) % 5])); ombros.setColorAt(gente++, cor.set(amigo ? amigo.cor : roupas[(i * 7) % 5]));
     });
+    nomear();
     cabecas.count = ombros.count = gente;
     for (const s of placas) s.visible = !vista;
     for (const o of [poltronas, vagas, rodas, cabecas, ombros]) { if (!o.count) continue; o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }
@@ -374,6 +398,10 @@ export async function sala(alvo, op) {
     fragmentShader: 'uniform float forcaPo; uniform vec3 corPo; varying float v; void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(corPo * forcaPo * v * smoothstep(.5, .1, d), 1.); }'}));
   po.frustumCulled = false; cena.add(po);
   cena.add(poltronas, moldes, vagas, rodas, cabecas, ombros); pintar();
+
+  // no teste de som, a caixa que está tocando brilha
+  const caixas = [0, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: luzRedonda, color: '#ffd27a', transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false})); s.visible = false; cena.add(s); return s; });
+  let soando = 0;
 
   // sala acesa enquanto se escolhe; no escuro, só a tela ilumina
   let escuro = 0;
@@ -442,6 +470,7 @@ export async function sala(alvo, op) {
     if (Math.abs(escuro - quer) > .004) { escuro += (quer - escuro) * (parado ? 1 : Math.min(1, dt * (rito ? 1.1 : 2.2))); mexeu = true; }
     if (Math.abs(abertura - abrir) > .001) { abertura += Math.sign(abrir - abertura) * Math.min(Math.abs(abrir - abertura), parado ? 1 : dt / (abrir ? 3.4 : 1.6)); puxar(); mexeu = true; }
     if (filme.iluminar(dt, parado)) mexeu = true;
+    if (soando > 0) { soando = Math.max(0, soando - dt); for (const s of caixas) { s.material.opacity = Math.min(1, soando); s.scale.setScalar(1.3 + (parado ? 0 : Math.sin(t * 9) * .2)); if (!soando) s.visible = false; } mexeu = true; }
     if (mexeu) luzes();
     const fov = destino(camera.aspect);
     if (voo) {
@@ -496,10 +525,15 @@ export async function sala(alvo, op) {
     pausar(v) { pausado = v; audio?.ligar(comSom && !v); },
     sentar,
     geral() { if (!vista) return; vista = null; filme.parar(); pintar(); voar(); op.aoMudarVista?.(null); },
-    /** Começa (ou encerra) a sessão completa, vista da poltrona dada. */
-    sessao(id) {
+    /** Mostra de onde vem o som: até dois pontos da sala. */
+    soar(pontos) { caixas.forEach((s, i) => { s.visible = !!pontos[i]; if (pontos[i]) s.position.set(...pontos[i]); }); soando = pontos.length ? 1.1 : 0; p.sujo = true; },
+    /** Começa (ou encerra) a sessão completa, vista da poltrona dada. Com atraso, em segundos, entra no ponto em que os amigos já estão. */
+    sessao(id, atraso = 0) {
       if (!id) { rito = null; abrir = 1; filme.parar(); audio?.calar(); p.sujo = true; return; }
-      sentar(id); rito = parado ? null : {t: 0, feitas: new Set()}; plano = -1; p.sujo = true;
+      sentar(id); rito = parado ? null : {t: atraso, feitas: new Set()}; plano = -1;
+      // quem chega depois não ouve de uma vez as deixas que já passaram
+      if (rito) for (const [nome, quando] of [['luz', 2.4], ['cortina', 5.4], ['filme', 15.4]]) if (atraso > quando + 1) rito.feitas.add(nome);
+      if (atraso > 16) filme.recomecar(); p.sujo = true;
     },
     /** Precisa vir de um toque da pessoa: é a regra dos navegadores. Devolve se há som. */
     som(v) { comSom = v; if (v) audio ??= som(); audio?.ligar(v); return !!audio; },

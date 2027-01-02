@@ -6,7 +6,7 @@
 </head>
 <body>
 <main>
-    <section class="fachada" data-fachada th:attr="data-filmes=${fachada}" aria-label="Fachada do cinema">
+    <section class="fachada" data-fachada th:attr="data-filmes=${fachada}, data-hora=${hora}, data-chegando=${chegando}" aria-label="Fachada do cinema">
         <div class="cena"></div>
         <div class="letreiro">Hoje no CinemaApp</div>
         <div class="comandos">
@@ -17,7 +17,7 @@
     <section class="faixa" id="programacao"><div class="miolo pilha">
         <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
         <div class="linha entre">
-            <h1>Programação</h1>
+            <div><h1>Programação</h1><p th:if="${chegando > 0}" class="fila-viva" th:text="${chegando == 1 ? 'Uma pessoa tem' : chegando + ' pessoas têm'} + ' ingresso para as próximas horas. A fila já está na porta.'"></p></div>
             <a sec:authorize="hasRole('ADMIN')" class="bt principal" th:href="@{/filmes/novo}">Novo filme</a>
         </div>
         <div class="filtros entre">

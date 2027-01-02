@@ -44,6 +44,12 @@ public class SessaoService {
         return sessaoRepository.findFuturas(LocalDateTime.now());
     }
 
+    /** Quantas pessoas têm ingresso para as sessões que começam nas próximas horas. */
+    public long pessoasChegando(int horas) {
+        LocalDateTime agora = LocalDateTime.now();
+        return reservaRepository.contarPessoasEntre(agora, agora.plusHours(horas));
+    }
+
     public Map<Long, List<Sessao>> futurasPorFilme() {
         return findFuturas().stream().collect(Collectors.groupingBy(s -> s.getFilme().getId()));
     }

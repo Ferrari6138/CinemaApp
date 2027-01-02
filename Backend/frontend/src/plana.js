@@ -68,16 +68,16 @@ export async function salaPlana(alvo, op) {
       for (const id of op.assentos) {
         const q = posicao(id);
         if (id.charCodeAt(0) - 65 !== f || q.z + .3 >= perto) continue;
-        const oc = op.ocupados.has(id), sel = op.escolhidos.has(id), alto = q.y + (sel ? .12 : 0);
+        const amigo = op.amigos?.get(id), oc = op.ocupados.has(id) || !!amigo, sel = op.escolhidos.has(id), alto = q.y + (sel ? .12 : 0);
         const [xe, meio] = ponto(q.x - .28, alto + .75, q.z + .3), [xd] = ponto(q.x + .28, alto + .75, q.z + .3), larg = xd - xe;
         const t = meio - larg * .78, b = meio + larg * .72, x1 = xe, x2 = xd;
         if (oc) {
           const [cx, cy] = ponto(q.x, q.y + 1.27, q.z);
-          g.fillStyle = '#e06a4f'; g.beginPath(); g.ellipse(cx, cy + larg * .5, larg * .42, larg * .3, 0, 0, 7); g.fill();
+          g.fillStyle = amigo?.cor ?? '#e06a4f'; g.beginPath(); g.ellipse(cx, cy + larg * .5, larg * .42, larg * .3, 0, 0, 7); g.fill();
           g.fillStyle = '#2a1a16'; g.beginPath(); g.arc(cx, cy, larg * .23, 0, 7); g.fill();
         }
         const tipo = especiais.get(id);
-        g.fillStyle = sel ? COR.amarelo : oc ? '#2c5f55' : vista ? '#8d5468' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5';
+        g.fillStyle = sel ? COR.amarelo : amigo ? amigo.cor : oc ? '#2c5f55' : vista ? '#8d5468' : tipo ? '#fffdf6' : op.calor ? CALOR[nivel(id)] : '#f28fa5';
         g.beginPath(); g.roundRect(x1, t, larg, b - t, tipo === 'cadeirante' ? larg * .08 : [larg * .2, larg * .2, larg * .08, larg * .08]); g.fill();
         g.strokeStyle = '#00000038'; g.lineWidth = Math.max(1, larg * .03); g.stroke();
         if (!oc) alvos.push([id, x1 / k, t / k, x2 / k, b / k]);

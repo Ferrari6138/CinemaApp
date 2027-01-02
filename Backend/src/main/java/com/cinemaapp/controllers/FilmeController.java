@@ -32,6 +32,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,9 @@ import java.util.Map;
 @Controller
 @RequestMapping("/filmes")
 public class FilmeController {
+
+    /** A fila na calçada mostra quem tem ingresso para as sessões das próximas horas. */
+    private static final int HORAS_DA_FILA = 3;
 
     private final FilmeService filmeService;
     private final UsuarioService usuarioService;
@@ -108,6 +112,9 @@ public class FilmeController {
         model.addAttribute("user", getAuthenticatedUser());
         model.addAttribute("programacao", programacao);
         model.addAttribute("fachada", dadosDaFachada(emCartaz, sessoes));
+        LocalTime agora = LocalTime.now();
+        model.addAttribute("hora", agora.getHour() + agora.getMinute() / 60.0);
+        model.addAttribute("chegando", sessaoService.pessoasChegando(HORAS_DA_FILA));
         model.addAttribute("dias", emCartaz.stream().flatMap(f -> sessoes.getOrDefault(f.getId(), List.of()).stream())
                 .map(s -> s.getDataHora().toLocalDate()).distinct().sorted().limit(7).toList());
         model.addAttribute("lancamentos", lancamentoService.proximos().stream().limit(6).toList());
