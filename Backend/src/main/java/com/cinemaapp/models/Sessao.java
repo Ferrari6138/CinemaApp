@@ -10,6 +10,9 @@ import java.util.List;
 @Table(name = "sessoes")
 public class Sessao {
 
+    /** Salas oferecidas no cadastro de sessões. */
+    public static final List<String> SALAS = List.of("Sala 1", "Sala 2", "Sala 3", "Sala 4", "Sala VIP", "IMAX", "3D");
+
     private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("EEE dd/MM", Locale.of("pt", "BR"));
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -39,6 +42,15 @@ public class Sessao {
     @Column(nullable = false)
     private Boolean ativa = true;
 
+    // a administração pausou as vendas: o gestor automático não põe outra sessão no lugar
+    @Column(nullable = false)
+    private boolean pausada;
+
+    // null nas sessões criadas antes deste campo, até a administração informar
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Audio audio;
+
     @OneToMany(mappedBy = "sessao", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Reserva> reservas;
 
@@ -64,6 +76,12 @@ public class Sessao {
 
     public Boolean getAtiva() { return ativa; }
     public void setAtiva(Boolean ativa) { this.ativa = ativa; }
+
+    public boolean isPausada() { return pausada; }
+    public void setPausada(boolean pausada) { this.pausada = pausada; }
+
+    public Audio getAudio() { return audio; }
+    public void setAudio(Audio audio) { this.audio = audio; }
 
     // Filmes sem duração cadastrada contam como 2 horas
     public LocalDateTime getTermino() {

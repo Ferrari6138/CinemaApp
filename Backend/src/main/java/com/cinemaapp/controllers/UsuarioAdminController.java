@@ -3,6 +3,7 @@ package com.cinemaapp.controllers;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.service.UsuarioAdminService;
 import com.cinemaapp.service.UsuarioService;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -26,9 +27,11 @@ public class UsuarioAdminController {
     }
 
     @GetMapping
-    public String listar(@RequestParam(required = false) String busca, Principal principal, Model model) {
+    public String listar(@RequestParam(required = false) String busca, @RequestParam(defaultValue = "1") int pagina, Principal principal, Model model) {
         model.addAttribute("user", usuarioService.findByEmail(principal.getName()).orElse(null));
-        model.addAttribute("usuarios", usuarioAdminService.buscar(busca));
+        Page<Usuario> usuarios = usuarioAdminService.buscar(busca, pagina);
+        model.addAttribute("usuarios", usuarios.getContent());
+        model.addAttribute("paginas", usuarios);
         model.addAttribute("totalReservas", usuarioAdminService.reservasConfirmadasPorUsuario());
         model.addAttribute("busca", busca);
         return "admin/usuarios/list";

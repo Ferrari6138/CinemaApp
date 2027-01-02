@@ -1,8 +1,12 @@
 package com.cinemaapp.service;
 
+import com.cinemaapp.models.Avaliacao;
+import com.cinemaapp.models.Filme;
 import com.cinemaapp.models.Reserva;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.PasswordResetTokenRepository;
+import com.cinemaapp.repository.AvaliacaoRepository;
+import com.cinemaapp.repository.FilmeRepository;
 import com.cinemaapp.repository.ReservaRepository;
 import com.cinemaapp.repository.UsuarioRepository;
 import com.cinemaapp.security.LoginsAtivos;
@@ -23,13 +27,18 @@ public class ContaService {
     private final UsuarioRepository usuarioRepository;
     private final ReservaRepository reservaRepository;
     private final PasswordResetTokenRepository tokenRepository;
+    private final AvaliacaoRepository avaliacaoRepository;
+    private final FilmeRepository filmeRepository;
     private final PasswordEncoder passwordEncoder;
     private final ImagemService imagemService;
     private final LoginsAtivos logins;
 
     public ContaService(UsuarioRepository usuarioRepository, ReservaRepository reservaRepository,
                         PasswordResetTokenRepository tokenRepository, PasswordEncoder passwordEncoder,
-                        ImagemService imagemService, LoginsAtivos logins) {
+                        ImagemService imagemService, LoginsAtivos logins,
+                        AvaliacaoRepository avaliacaoRepository, FilmeRepository filmeRepository) {
+        this.avaliacaoRepository = avaliacaoRepository;
+        this.filmeRepository = filmeRepository;
         this.usuarioRepository = usuarioRepository;
         this.reservaRepository = reservaRepository;
         this.tokenRepository = tokenRepository;
@@ -45,8 +54,13 @@ public class ContaService {
         dados.put("nome", u.getNome());
         dados.put("email", u.getEmail());
         dados.put("perfil", u.getRole());
+        dados.put("notas", avaliacaoRepository.findByUsuarioId(u.getId()).stream().map(this::resumir).toList());
         dados.put("reservas", reservaRepository.findByUsuarioId(u.getId()).stream().map(this::resumir).toList());
         return dados;
+    }
+
+    private Map<String, Object> resumir(Avaliacao a) {
+        return Map.of("filme", filmeRepository.findById(a.getFilmeId()).map(Filme::getTitulo).orElse(""), "nota", a.getNota());
     }
 
     private Map<String, Object> resumir(Reserva r) {
@@ -80,6 +94,7 @@ public class ContaService {
         for (Reserva r : ativas) {
             if (r.isCancelavel() && r.getSessao().getDataHora().isAfter(agora)) r.setStatus("CANCELADA");
         }
+        avaliacaoRepository.deleteByUsuarioId(u.getId());
         tokenRepository.deleteByUsuario(u);
         imagemService.apagar(u.getAvatar());
         u.setNome("Conta excluída");

@@ -24,4 +24,7 @@ public interface FilmeRepository extends JpaRepository<Filme, Long> {
     @Query("SELECT f FROM Filme f WHERE f.tmdbId IS NOT NULL AND (f.emCartaz IS NULL OR f.emCartaz = true) "
             + "AND (f.classificacao IS NULL OR f.classificacao IN ('', 'Livre'))")
     List<Filme> findImportadosSemClassificacaoConfiavel();
+
+    @Query("SELECT f FROM Filme f WHERE f.tmdbId IS NOT NULL AND (f.emCartaz IS NULL OR f.emCartaz = true) AND f.idiomaOriginal IS NULL")
+    List<Filme> findImportadosSemIdioma();
 }

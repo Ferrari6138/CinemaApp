@@ -3,6 +3,7 @@ package com.cinemaapp.controllers;
 import com.cinemaapp.models.Reserva;
 import com.cinemaapp.models.Sessao;
 import com.cinemaapp.models.Usuario;
+import com.cinemaapp.service.LugaresAcessiveis;
 import com.cinemaapp.service.MapaAssentos;
 import com.cinemaapp.service.PixTesteService;
 import com.cinemaapp.service.QrCodeService;
@@ -16,6 +17,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import com.cinemaapp.service.AvaliacaoService;
+import org.springframework.dao.DataIntegrityViolationException;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -35,16 +42,21 @@ public class ReservaController {
     private final ReservaService reservaService;
     private final SessaoService sessaoService;
     private final UsuarioService usuarioService;
+    private final LugaresAcessiveis lugaresAcessiveis;
+    private final AvaliacaoService avaliacaoService;
     private final PixTesteService pixTesteService;
     private final QrCodeService qrCodeService;
     private final String baseUrl;
 
     public ReservaController(ReservaService reservaService, SessaoService sessaoService, UsuarioService usuarioService,
                              PixTesteService pixTesteService, QrCodeService qrCodeService,
+                             LugaresAcessiveis lugaresAcessiveis, AvaliacaoService avaliacaoService,
                              @Value("${app.base-url}") String baseUrl) {
+        this.avaliacaoService = avaliacaoService;
         this.pixTesteService = pixTesteService;
         this.qrCodeService = qrCodeService;
         this.baseUrl = baseUrl;
+        this.lugaresAcessiveis = lugaresAcessiveis;
         this.reservaService = reservaService;
         this.sessaoService = sessaoService;
         this.usuarioService = usuarioService;
@@ -57,6 +69,7 @@ public class ReservaController {
     @GetMapping("/sessao/{sessaoId}")
     public String mostrarAssentos(@PathVariable Long sessaoId,
                                   @RequestParam(required = false) String assentos,
+                                  @RequestParam(defaultValue = "false") boolean acessivel,
                                   @AuthenticationPrincipal UserDetails userDetails,
                                   Model model,
                                   RedirectAttributes ra) {
@@ -74,6 +87,8 @@ public class ReservaController {
         model.addAttribute("assentosOcupados", ocupados);
         model.addAttribute("disponiveis", sessao.getCapacidade() - ocupados.size());
         model.addAttribute("escolhidos", assentos);
+        model.addAttribute("especiais", lugaresAcessiveis.daSessao(sessao));
+        model.addAttribute("acessivel", acessivel);
         return "reservas/assentos";
     }
 
@@ -81,8 +96,10 @@ public class ReservaController {
     // dele, devolve a pessoa ao mapa com a mesma escolha
     @GetMapping("/sessao/{sessaoId}/continuar")
     public String continuar(@PathVariable Long sessaoId, @RequestParam(defaultValue = "") String assentos,
+                            @RequestParam(defaultValue = "false") boolean acessivel,
                             RedirectAttributes ra) {
         ra.addAttribute("assentos", assentos);
+        if (acessivel) ra.addAttribute("acessivel", true);
         return "redirect:/reservas/sessao/" + sessaoId;
     }
 
@@ -112,10 +129,11 @@ public class ReservaController {
     public String criarReserva(
             @RequestParam Long sessaoId,
             @RequestParam String assentos,
+            @RequestParam(defaultValue = "false") boolean acessivel,
             @AuthenticationPrincipal UserDetails userDetails,
             RedirectAttributes ra) {
         try {
-            Reserva reserva = reservaService.criarReserva(sessaoId, assentos, userDetails.getUsername());
+            Reserva reserva = reservaService.criarReserva(sessaoId, assentos, userDetails.getUsername(), acessivel);
             return "redirect:/reservas/" + reserva.getId() + "/pagamento";
         } catch (RuntimeException e) {
             ra.addFlashAttribute("error", e.getMessage());
@@ -189,9 +207,30 @@ public class ReservaController {
 
     @GetMapping("/minhas")
     public String minhasReservas(@AuthenticationPrincipal UserDetails userDetails, Model model) {
-        model.addAttribute("user", getUser(userDetails.getUsername()));
-        model.addAttribute("reservas", reservaService.findReservasAtivasByEmail(userDetails.getUsername()));
+        Usuario usuario = getUser(userDetails.getUsername());
+        Comparator<Reserva> porSessao = Comparator.comparing(r -> r.getSessao().getDataHora());
+        Map<Boolean, List<Reserva>> reservas = reservaService.findReservasAtivasByEmail(userDetails.getUsername()).stream()
+                .collect(Collectors.partitioningBy(Reserva::isPassada));
+        model.addAttribute("user", usuario);
+        model.addAttribute("reservas", reservas.get(false).stream().sorted(porSessao).toList());
+        model.addAttribute("passadas", reservas.get(true).stream().sorted(porSessao.reversed()).toList());
+        model.addAttribute("notas", avaliacaoService.daPessoa(usuario.getId()));
         return "reservas/list";
+    }
+
+    @PostMapping("/{id}/nota")
+    public String avaliar(@PathVariable Long id, @RequestParam int nota,
+                          @AuthenticationPrincipal UserDetails userDetails, RedirectAttributes ra) {
+        try {
+            avaliacaoService.avaliar(id, userDetails.getUsername(), nota);
+            ra.addFlashAttribute("success", nota == 0 ? "Nota retirada." : "Nota registrada. Obrigado!");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (DataIntegrityViolationException e) {
+            // dois toques seguidos: o primeiro já gravou a nota
+            ra.addFlashAttribute("success", "Nota registrada. Obrigado!");
+        }
+        return "redirect:/reservas/minhas";
     }
 
     @PreAuthorize("hasRole('ADMIN')")

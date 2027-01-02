@@ -3,6 +3,7 @@ package com.cinemaapp.controllers;
 import com.cinemaapp.models.Cinema;
 import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.CinemaRepository;
+import com.cinemaapp.service.LugaresAcessiveis;
 import com.cinemaapp.service.UsuarioService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,7 +22,11 @@ public class CinemaController {
     private final CinemaRepository cinemaRepository;
     private final UsuarioService usuarioService;
 
-    public CinemaController(CinemaRepository cinemaRepository, UsuarioService usuarioService) {
+    private final LugaresAcessiveis lugaresAcessiveis;
+
+    public CinemaController(CinemaRepository cinemaRepository, UsuarioService usuarioService,
+                            LugaresAcessiveis lugaresAcessiveis) {
+        this.lugaresAcessiveis = lugaresAcessiveis;
         this.cinemaRepository = cinemaRepository;
         this.usuarioService = usuarioService;
     }
@@ -73,6 +78,30 @@ public class CinemaController {
         cinemaRepository.save(cinema);
         ra.addFlashAttribute("success", "Cinema atualizado com sucesso!");
         return "redirect:/admin/cinemas";
+    }
+
+    @GetMapping("/{id}/lugares")
+    public String lugares(@PathVariable Long id, Model model) {
+        Cinema cinema = cinemaRepository.findById(id).orElse(null);
+        if (cinema == null) return "redirect:/admin/cinemas";
+        model.addAttribute("user", getUser());
+        model.addAttribute("cinema", cinema);
+        model.addAttribute("salas", lugaresAcessiveis.doCinema(id));
+        return "admin/cinemas/lugares";
+    }
+
+    @PostMapping("/{id}/lugares")
+    public String salvarLugares(@PathVariable Long id, @RequestParam String sala, @RequestParam String cadeirante,
+                                @RequestParam String acompanhante, RedirectAttributes ra) {
+        Cinema cinema = cinemaRepository.findById(id).orElse(null);
+        if (cinema == null) return "redirect:/admin/cinemas";
+        try {
+            lugaresAcessiveis.salvar(cinema, sala, cadeirante, acompanhante);
+            ra.addFlashAttribute("success", "Lugares acessíveis salvos: " + sala + ".");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/admin/cinemas/" + id + "/lugares";
     }
 
     @PostMapping("/{id}/deletar")

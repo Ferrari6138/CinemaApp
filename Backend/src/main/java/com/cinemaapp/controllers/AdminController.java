@@ -2,6 +2,7 @@ package com.cinemaapp.controllers;
 
 import com.cinemaapp.service.CinemaManagerService;
 import com.cinemaapp.models.Filme;
+import com.cinemaapp.models.Reserva;
 import com.cinemaapp.service.FilmeService;
 import com.cinemaapp.service.PainelService;
 import com.cinemaapp.service.SessaoService;
@@ -10,11 +11,13 @@ import com.cinemaapp.service.UsuarioService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -65,10 +68,15 @@ public class AdminController {
     }
 
     @GetMapping("/reservas")
-    public String todasReservas(Model model) {
+    public String todasReservas(@RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "") String situacao,
+                                @RequestParam(defaultValue = "1") int pagina, Model model) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         model.addAttribute("user", usuarioService.findByEmail(auth.getName()).orElse(null));
-        model.addAttribute("reservas", reservaService.findAll());
+        Page<Reserva> reservas = reservaService.buscar(busca, situacao, pagina);
+        model.addAttribute("reservas", reservas.getContent());
+        model.addAttribute("paginas", reservas);
+        model.addAttribute("busca", busca);
+        model.addAttribute("situacao", situacao);
         model.addAttribute("titulo", "Todas as Reservas");
         model.addAttribute("mostrarUsuario", true);
         return "reservas/list";
@@ -80,7 +88,8 @@ public class AdminController {
         ra.addFlashAttribute("success",
                 resultado.filmesImportados() + " filme(s) importado(s), "
                         + resultado.filmesRemovidos() + " tirado(s) de cartaz, "
-                        + resultado.sessoesCriadas() + " sessão(ões) criada(s).");
+                        + resultado.sessoesCriadas() + " sessão(ões) criada(s), "
+                        + resultado.lancamentos() + " estreia(s) em breve.");
         return "redirect:/admin/dashboard";
     }
 }

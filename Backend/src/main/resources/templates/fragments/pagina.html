@@ -1,19 +1,20 @@
 <!DOCTYPE html>
 <html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
-      th:fragment="pagina(titulo, corpo, cenas)">
+      th:fragment="pagina(paginaTitulo, paginaCorpo, paginaCenas)">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:replace="${titulo}">CinemaApp</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title th:replace="${paginaTitulo}">CinemaApp</title>
     <meta name="description" content="Escolha o filme, veja a sala em 3D da sua poltrona e compre o ingresso.">
+    <meta name="theme-color" content="#f5b9b0">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/manifest.json">
     <link rel="preload" href="/fontes/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" th:href="@{/css/cinema.css}">
-    <script th:if="${cenas}" th:src="@{/js/cine3d.js}" defer></script>
     <script th:src="@{/js/cinema.js}" defer></script>
     <script th:src="@{/js/inicio.js}" defer></script>
 </head>
-<body>
+<body th:attr="data-cenas=${paginaCenas ? '/js/cine3d.js' : null}">
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
 <header class="topo">
     <div class="miolo">
@@ -34,7 +35,9 @@
                     <a th:href="@{/usuarios/configuracoes}">Senha e privacidade</a>
                     <th:block sec:authorize="hasRole('ADMIN')">
                         <a th:href="@{/admin/filmes}">Filmes e sessões</a>
+                        <a th:href="@{/admin/relatorios}">Relatórios</a>
                         <a th:href="@{/admin/cinemas}">Cinemas</a>
+                        <a th:href="@{/admin/generos}">Gêneros</a>
                         <a th:href="@{/admin/usuarios}">Usuários</a>
                         <a th:href="@{/admin/reservas}">Todas as reservas</a>
                     </th:block>
@@ -44,7 +47,7 @@
         </div>
     </div>
 </header>
-<main id="conteudo" th:insert="${corpo}"></main>
+<main id="conteudo" th:insert="${paginaCorpo}"></main>
 <footer class="rodape">
     <div class="faixa"><div class="miolo">
         <div><p>CinemaApp é um projeto de portfólio. Nenhum pagamento é real.</p>

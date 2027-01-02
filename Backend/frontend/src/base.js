@@ -11,8 +11,17 @@ export const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)')
 export function temWebGL() {
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    const gl = c.getContext('webgl2'); // o three.js atual só usa WebGL 2
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); // o navegador limita quantos podem ficar abertos
+    return !!gl;
   } catch { return false; }
+}
+
+/** Aparelho que já deve começar com os materiais simples: pouca memória, poucos núcleos ou 3D desenhado pelo processador. */
+export function aparelhoFraco(r) {
+  if ((navigator.deviceMemory ?? 8) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 2) return true;
+  const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  return /swiftshader|llvmpipe|software|basic render/i.test(String(info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
 }
 
 export const carregarFonte = () => document.fonts?.load('800 60px "Big Shoulders Display"').catch(() => {}) ?? Promise.resolve();
@@ -66,40 +75,93 @@ export function cartaz(filme, l = 400, a = 600) {
   });
 }
 
+/**
+ * Persegue 60 quadros por segundo. Quando a cena fica abaixo disso, tenta um passo por vez: menos
+ * resolução, materiais simples, menos resolução de novo. O passo que não ajuda é desfeito: um celular
+ * em economia de energia, por exemplo, fica preso em 30 quadros e não ganha nada perdendo qualidade.
+ * Os passos que ajudaram valem por meia hora nesta aba, para a próxima página não engasgar de novo.
+ */
+function ritmo(r, medir, p, nome) {
+  const QUADROS = 40, LENTO = 1000 / 55;
+  const resolucao = k => { r.setPixelRatio(k); medir(); };
+  const menos = () => { const k = r.getPixelRatio(); if (k <= .75) return null; resolucao(Math.max(.75, k * .75)); return () => resolucao(k); };
+  const simples = () => p.simplificar?.() ?? null;
+  const passos = [menos, simples, menos, menos, menos];
+  const CHAVE = 'cine3d-' + nome, VALIDADE = 18e5;
+  let n = 0, soma = 0, anterior = 0, desfazer = null, inuteis = 0, travou = false, dados = 0, ajudaram = [];
+  const guardar = () => { try { sessionStorage.setItem(CHAVE, JSON.stringify({ajudaram, em: Date.now()})); } catch { /* sem armazenamento: recomeça em cada página */ } };
+  return {
+    retomar() {
+      let antes = null;
+      try { antes = JSON.parse(sessionStorage.getItem(CHAVE)); } catch { /* idem */ }
+      if (!Array.isArray(antes?.ajudaram) || Date.now() - antes.em > VALIDADE) return;
+      ajudaram = antes.ajudaram.filter(i => passos[i]);
+      for (const i of ajudaram) passos[i]();
+      dados = Math.max(-1, ...ajudaram) + 1;
+      passos.splice(0, dados);
+    },
+    zerar() { n = soma = 0; travou = false; },
+    quadro(ms) {
+      if (!passos.length && !desfazer) return;
+      // um quadro isolado acima de 1 s é um engasgo; dois seguidos são um aparelho que não dá conta
+      if (ms > 1000 && !travou) { travou = true; return; }
+      travou = ms > 1000;
+      soma += ms;
+      if (++n < QUADROS && soma < 3000) return;
+      const media = soma / n; n = soma = 0;
+      if (desfazer) {
+        if (media > anterior * .92) { desfazer(); if (++inuteis === 2) passos.length = 0; }
+        else { inuteis = 0; ajudaram.push(dados - 1); guardar(); }
+        desfazer = null;
+        return;
+      }
+      if (media <= LENTO) return;
+      anterior = media;
+      while (passos.length && !desfazer) { dados++; desfazer = passos.shift()(); }
+    }
+  };
+}
+
 /** Renderizador, câmera e laço de animação que só trabalha quando a cena está visível. */
-export function palco(alvo, fov) {
+export function palco(alvo, fov, {aoPerder, aoVoltar, nome = 'cena', exposicao = 1} = {}) {
   const r = new THREE.WebGLRenderer({antialias: true, powerPreference: 'low-power'});
   r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = exposicao; // a resposta do filme fotográfico: brancos que não estouram
   r.domElement.setAttribute('aria-hidden', 'true'); // tudo o que a cena faz também existe em HTML
   alvo.append(r.domElement);
   const cena = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, 1, .05, 120);
-  const p = {r, cena, camera, aoRedimensionar: null, aoQuadro: null, visivel: true, sujo: true, fim: false};
+  const p = {r, cena, camera, aoRedimensionar: null, aoQuadro: null, visivel: true, sujo: true, fim: false, perdido: false};
+  let antes = 0, seguidos = false;
   const medir = () => {
     const l = alvo.clientWidth, a = alvo.clientHeight;
     if (!l || !a) return;
     r.setSize(l, a, false); camera.aspect = l / a;
     p.aoRedimensionar?.(l / a); camera.updateProjectionMatrix(); p.sujo = true;
+    if (seguidos && !p.perdido) r.render(cena, camera); // mudar o tamanho apaga o canvas: redesenha antes de aparecer
   };
   p.medir = medir;
   const ro = new ResizeObserver(medir); ro.observe(alvo);
   const io = new IntersectionObserver(e => { p.visivel = e.at(-1).isIntersecting; p.sujo = true; }); io.observe(alvo);
-  let antes = 0;
+  // a placa de vídeo pode derrubar a cena (aba em segundo plano, memória cheia); o three.js a refaz quando ela volta
+  r.domElement.addEventListener('webglcontextlost', e => { if (p.fim) return; e.preventDefault(); p.perdido = true; r.domElement.hidden = true; aoPerder?.(); });
+  r.domElement.addEventListener('webglcontextrestored', () => { if (p.fim) return; p.perdido = false; r.domElement.hidden = false; r.shadowMap.needsUpdate = true; p.aoRefazer?.(); medir(); aoVoltar?.(); });
+  const passo = ritmo(r, medir, p, nome);
   const quadro = t => {
     if (p.fim) return;
     if (!alvo.isConnected) return p.destruir();
     requestAnimationFrame(quadro);
-    if (!p.visivel || document.hidden) return;
-    const dt = Math.min(.05, (t - antes) / 1000); antes = t;
+    if (!p.visivel || document.hidden || p.perdido) { seguidos = false; passo.zerar(); return; }
+    const ms = t - antes, dt = Math.min(.1, ms / 1000); antes = t;
     const mexeu = p.aoQuadro?.(t / 1000, dt);
-    if (mexeu || p.sujo) { p.sujo = false; r.render(cena, camera); }
+    if (mexeu || p.sujo) { p.sujo = false; r.render(cena, camera); if (seguidos) passo.quadro(ms); seguidos = true; } else seguidos = false;
   };
-  p.iniciar = () => { medir(); requestAnimationFrame(quadro); };
+  p.iniciar = () => { passo.retomar(); medir(); requestAnimationFrame(quadro); };
   p.destruir = () => {
     if (p.fim) return;
     p.fim = true; ro.disconnect(); io.disconnect();
     cena.traverse(o => {
       o.geometry?.dispose();
-      for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); }
+      for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); }
     });
     r.dispose(); r.forceContextLoss(); r.domElement.remove();
   };

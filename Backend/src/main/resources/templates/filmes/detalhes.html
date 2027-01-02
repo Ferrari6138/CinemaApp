@@ -18,6 +18,7 @@
                     <span th:text="${filme.duracaoFormatada}"></span>
                     <span><th:block th:each="g, st : ${filme.generos}" th:text="${(st.first ? '' : ', ') + g.nome}"></th:block></span>
                 </div>
+                <p th:if="${media != null}"><span th:replace="~{fragments/partes :: media(${media})}"></span> <span class="fraco" th:text="${media.total() + (media.total() == 1 ? ' nota de quem assistiu aqui' : ' notas de quem assistiu aqui')}"></span></p>
                 <p th:text="${#strings.isEmpty(filme.descricao) ? 'Sinopse em breve.' : filme.descricao}"></p>
                 <div class="linha"><span class="preco" th:text="${'R$ ' + filme.precoFormatado}"></span><span>por ingresso</span></div>
             </div>
@@ -40,15 +41,17 @@
                 <form th:action="@{/filmes/{id}/deletar(id=${filme.id})}" method="post" data-confirma="Toque para confirmar"><button class="bt perigo mini" type="submit">Excluir filme</button></form>
             </div>
             <div th:if="${!filme.sessoes.empty}" class="rolar"><table class="cartoes">
-                <thead><tr><th scope="col">Data e hora</th><th scope="col">Cinema</th><th scope="col">Sala</th><th scope="col">Poltronas</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
+                <thead><tr><th scope="col">Data e hora</th><th scope="col">Cinema</th><th scope="col">Sala</th><th scope="col">Áudio</th><th scope="col">Poltronas</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
                 <tbody><tr th:each="s : ${filme.sessoes}">
                     <td><strong th:text="${#temporals.format(s.dataHora, 'dd/MM/yyyy HH:mm')}"></strong></td>
                     <td th:text="${s.cinema != null ? s.cinema.nome : ''}"></td>
                     <td th:text="${s.sala}"></td>
+                    <td th:text="${s.audio != null ? s.audio.nome : 'Não informado'}"></td>
                     <td th:text="${s.capacidade}"></td>
-                    <td><span th:class="${s.abertaParaReserva ? 'selo ok' : 'selo fim'}" th:text="${s.abertaParaReserva ? 'Aberta' : (s.ativa ? 'Encerrada' : 'Desativada')}"></span></td>
+                    <td><span th:class="${s.abertaParaReserva ? 'selo ok' : 'selo fim'}" th:text="${s.abertaParaReserva ? 'Aberta' : (s.ativa ? 'Encerrada' : 'Vendas pausadas')}"></span></td>
                     <td><div class="linha">
                         <a class="bt claro mini" th:href="@{/sessoes/editar/{id}(id=${s.id})}">Editar</a>
+                        <form th:if="${s.dataHora.isAfter(#temporals.createNow())}" th:action="@{/sessoes/{id}/vendas(id=${s.id})}" method="post"><input type="hidden" name="abertas" th:value="${!s.ativa}"><button class="bt claro mini" type="submit" th:text="${s.ativa ? 'Pausar vendas' : 'Reabrir vendas'}"></button></form>
                         <form th:action="@{/sessoes/{id}/deletar(id=${s.id})}" method="post" data-confirma="Toque para confirmar"><button class="bt perigo mini" type="submit">Excluir</button></form>
                     </div></td>
                 </tr></tbody>

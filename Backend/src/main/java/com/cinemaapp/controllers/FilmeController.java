@@ -8,8 +8,10 @@ import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.CinemaRepository;
 import com.cinemaapp.repository.GeneroRepository;
 import com.cinemaapp.service.ExclusaoBloqueadaException;
+import com.cinemaapp.service.AvaliacaoService;
 import com.cinemaapp.service.FilmeService;
 import com.cinemaapp.service.ImagemService;
+import com.cinemaapp.service.LancamentoService;
 import com.cinemaapp.service.SessaoService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,6 +32,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,9 @@ import java.util.Map;
 @Controller
 @RequestMapping("/filmes")
 public class FilmeController {
+
+    /** A fila na calçada mostra quem tem ingresso para as sessões das próximas horas. */
+    private static final int HORAS_DA_FILA = 3;
 
     private final FilmeService filmeService;
     private final UsuarioService usuarioService;
@@ -46,10 +52,15 @@ public class FilmeController {
     private final SessaoService sessaoService;
     private final ImagemService imagemService;
     private final ObjectMapper objectMapper;
+    private final LancamentoService lancamentoService;
+    private final AvaliacaoService avaliacaoService;
 
     public FilmeController(FilmeService filmeService, UsuarioService usuarioService,
                             GeneroRepository generoRepository, CinemaRepository cinemaRepository,
-                           SessaoService sessaoService, ImagemService imagemService, ObjectMapper objectMapper) {
+                           SessaoService sessaoService, ImagemService imagemService, ObjectMapper objectMapper,
+                           LancamentoService lancamentoService, AvaliacaoService avaliacaoService) {
+        this.avaliacaoService = avaliacaoService;
+        this.lancamentoService = lancamentoService;
         this.sessaoService = sessaoService;
         this.imagemService = imagemService;
         this.objectMapper = objectMapper;
@@ -101,13 +112,25 @@ public class FilmeController {
         model.addAttribute("user", getAuthenticatedUser());
         model.addAttribute("programacao", programacao);
         model.addAttribute("fachada", dadosDaFachada(emCartaz, sessoes));
+        LocalTime agora = LocalTime.now();
+        model.addAttribute("hora", agora.getHour() + agora.getMinute() / 60.0);
+        model.addAttribute("chegando", sessaoService.pessoasChegando(HORAS_DA_FILA));
         model.addAttribute("dias", emCartaz.stream().flatMap(f -> sessoes.getOrDefault(f.getId(), List.of()).stream())
                 .map(s -> s.getDataHora().toLocalDate()).distinct().sorted().limit(7).toList());
-        model.addAttribute("generos", generoRepository.findAll());
+        model.addAttribute("lancamentos", lancamentoService.proximos().stream().limit(6).toList());
+        model.addAttribute("generos", generoRepository.emOrdem());
+        model.addAttribute("medias", avaliacaoService.medias());
         model.addAttribute("q", q);
         model.addAttribute("generoId", generoId);
         model.addAttribute("dia", dia);
         return "filmes/list";
+    }
+
+    @GetMapping("/em-breve")
+    public String emBreve(Model model) {
+        model.addAttribute("user", getAuthenticatedUser());
+        model.addAttribute("lancamentos", lancamentoService.proximos());
+        return "filmes/em-breve";
     }
 
     // Lido pela cena 3D em cinema.js; o Thymeleaf escapa o texto ao pôr no atributo
@@ -136,7 +159,7 @@ public class FilmeController {
     public String mostrarFormularioNovoFilme(Model model) {
         model.addAttribute("user", getAuthenticatedUser());
         model.addAttribute("filme", new Filme());
-        model.addAttribute("generos", generoRepository.findAll());
+        model.addAttribute("generos", generoRepository.emOrdem());
         return "filmes/form";
     }
 
@@ -150,7 +173,12 @@ public class FilmeController {
             @RequestParam(value = "generoIds", required = false) List<Long> generoIds,
             RedirectAttributes ra) {
 
-        filme.setPreco(parseBigDecimal(precoStr));
+        BigDecimal preco = lerPreco(precoStr);
+        if (preco == null) {
+            ra.addFlashAttribute("error", "Preço inválido. Escreva só o valor, como 32,00.");
+            return "redirect:/filmes/novo";
+        }
+        filme.setPreco(preco);
         filme.setEmCartaz(Boolean.TRUE.equals(emCartaz));
 
         if (!file.isEmpty()) {
@@ -178,7 +206,7 @@ public class FilmeController {
         Filme filme = filmeService.findById(id).orElse(null);
         if (filme == null) return "redirect:/filmes";
         model.addAttribute("filme", filme);
-        model.addAttribute("generos", generoRepository.findAll());
+        model.addAttribute("generos", generoRepository.emOrdem());
         return "filmes/form";
     }
 
@@ -201,7 +229,12 @@ public class FilmeController {
         existente.setAno(filmeAtualizado.getAno());
         existente.setDuracao(filmeAtualizado.getDuracao());
         existente.setClassificacao(filmeAtualizado.getClassificacao());
-        existente.setPreco(parseBigDecimal(precoStr));
+        BigDecimal preco = lerPreco(precoStr);
+        if (preco == null) {
+            ra.addFlashAttribute("error", "Preço inválido. Escreva só o valor, como 32,00.");
+            return "redirect:/filmes/editar/" + id;
+        }
+        existente.setPreco(preco);
         existente.setEmCartaz(Boolean.TRUE.equals(emCartaz));
 
         if (!file.isEmpty()) {
@@ -244,6 +277,7 @@ public class FilmeController {
         if (filme == null || (!filme.isEmCartaz() && !isAdmin(usuario))) return "redirect:/filmes";
         model.addAttribute("user", usuario);
         model.addAttribute("filme", filme);
+        model.addAttribute("media", avaliacaoService.medias().get(id));
         model.addAttribute("sessoesPorCinema", agruparSessoesPorCinema(filme));
         return "filmes/detalhes";
     }
@@ -263,11 +297,9 @@ public class FilmeController {
         return porCinema;
     }
 
-    private BigDecimal parseBigDecimal(String value) {
-        try {
-            return new BigDecimal(value.replace(",", "."));
-        } catch (NumberFormatException e) {
-            return BigDecimal.ZERO;
-        }
+    /** Null quando o texto não é um preço: gravar zero deixaria o filme de graça por um erro de digitação. */
+    private static BigDecimal lerPreco(String texto) {
+        String limpo = texto.trim().replace(',', '.');
+        return limpo.matches("\\d{1,6}(\\.\\d{1,2})?") ? new BigDecimal(limpo) : null;
     }
 }

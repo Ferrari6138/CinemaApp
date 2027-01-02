@@ -7,15 +7,19 @@
 <body>
 <main>
     <form class="sala verde" data-sala
-          th:attr="data-filme=${sessao.filme.id}, data-titulo=${sessao.filme.titulo}, data-imagem=${sessao.filme.capaUrl}, data-preco=${sessao.filme.preco}"
+          th:attr="data-sessao=${sessao.id}, data-filme=${sessao.filme.id}, data-titulo=${sessao.filme.titulo}, data-imagem=${sessao.filme.capaUrl}, data-preco=${sessao.filme.preco}"
           th:action="${user != null} ? @{/reservas/nova} : @{/reservas/sessao/{id}/continuar(id=${sessao.id})}" th:method="${user != null} ? 'post' : 'get'">
         <div class="palco">
             <div class="cena"></div>
             <div class="comandos">
                 <div class="leitura" data-leitura aria-live="polite"></div>
                 <div class="linha">
-                    <button type="button" class="bt luz mini" data-geral hidden>Ver a sala inteira</button>
-                    <button type="button" class="bt mini" data-pausar hidden>Pausar movimento</button>
+                    <button type="button" class="bt luz mini" data-viver hidden>Viver a sessão</button>
+                    <button type="button" class="bt mini" data-som hidden>Desligar o som</button>
+                    <button type="button" class="bt mini" data-sair hidden>Voltar à escolha</button>
+                    <button type="button" class="bt luz mini" data-ampliar aria-expanded="false">Ampliar a sala</button>
+                    <button type="button" class="bt luz mini" data-geral hidden>Sala inteira</button>
+                    <button type="button" class="bt mini" data-pausar aria-label="Pausar o movimento da cena" hidden>Pausar</button>
                 </div>
             </div>
         </div>
@@ -26,6 +30,7 @@
                 <div class="dados fraco">
                     <span th:text="${sessao.diaCurto + ', ' + sessao.hora}"></span><span th:text="${sessao.sala}"></span>
                     <span th:if="${sessao.cinema != null}" th:text="${sessao.cinema.nome}"></span>
+                    <span th:text="${sessao.audio != null ? sessao.audio.nome : 'Áudio não informado'}"></span>
                     <span th:text="${disponiveis + ' poltronas livres'}"></span>
                 </div>
             </div>
@@ -34,17 +39,24 @@
                 <button type="button" class="bt claro" data-melhores>Achar os melhores lugares</button>
             </div>
             <p data-sem-grupo role="status" hidden></p>
-            <div class="mapa" role="group" aria-label="Mapa de poltronas">
+            <div class="calor"><button type="button" class="bt claro" data-calor aria-pressed="false">Ver melhores lugares</button>
+                <div data-legenda-calor role="status" hidden><span class="so-leitor">Cada poltrona livre do mapa agora diz como é a vista.</span>
+                    <span class="escala"><span><i data-nivel="1"></i>Fraca</span><span><i data-nivel="2"></i>Regular</span><span><i data-nivel="3"></i>Boa</span><span><i data-nivel="4"></i>Ótima</span></span></div></div>
+            <svg th:replace="~{fragments/partes :: icones}"></svg>
+            <div class="quadro"><div class="mapa" role="group" aria-label="Mapa de poltronas">
                 <div class="tela">Tela</div>
                 <th:block th:each="fila : ${ {'A','B','C','D','E','F','G','H','I','J'} }" th:if="${assentosDaSala.contains(fila + '1')}">
-                    <span class="fila" th:text="${fila}">A</span><th:block th:each="n : ${ {1,2,3,4,5} }" th:with="a=${fila + n}, ocupado=${assentosOcupados.contains(fila + n)}"><button th:if="${assentosDaSala.contains(a)}" type="button" class="lugar" th:attr="data-seat=${a}, aria-label=${'Poltrona ' + a + (ocupado ? ', ocupada' : '')}" aria-pressed="false" th:disabled="${ocupado}" th:text="${n}">1</button><span th:unless="${assentosDaSala.contains(a)}"></span></th:block><span></span><th:block th:each="n : ${ {6,7,8,9,10} }" th:with="a=${fila + n}, ocupado=${assentosOcupados.contains(fila + n)}"><button th:if="${assentosDaSala.contains(a)}" type="button" class="lugar" th:attr="data-seat=${a}, aria-label=${'Poltrona ' + a + (ocupado ? ', ocupada' : '')}" aria-pressed="false" th:disabled="${ocupado}" th:text="${n}">1</button><span th:unless="${assentosDaSala.contains(a)}"></span></th:block>
+                    <span class="fila" th:text="${fila}">A</span>
+                    <th:block th:each="n : ${ {1,2,3,4,5} }"><th:block th:replace="~{fragments/partes :: lugar(${fila + n}, ${n})}"></th:block></th:block><span></span>
+                    <th:block th:each="n : ${ {6,7,8,9,10} }"><th:block th:replace="~{fragments/partes :: lugar(${fila + n}, ${n})}"></th:block></th:block>
                 </th:block>
-            </div>
-            <div class="legenda"><span><i></i>Livre</span><span><i class="esc"></i>Sua escolha</span><span><i class="ocu"></i>Ocupada</span></div>
+            </div></div>
+            <div class="legenda"><span class="livre"><i></i>Livre</span><span><i class="esc"></i>Sua escolha</span><span><i class="ocu"></i>Ocupada</span><th:block th:if="${!especiais.empty}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cadeirante"/></svg>Cadeirante</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-acompanhante"/></svg>Acompanhante</span></th:block><button type="button" class="bt claro mini" data-ampliar-mapa aria-pressed="false" hidden>Ampliar mapa</button></div>
             <input th:if="${user != null}" type="hidden" name="sessaoId" th:value="${sessao.id}">
             <input type="hidden" name="assentos" th:value="${escolhidos}">
             <div class="fechar">
-                <div class="escolha" data-escolha aria-live="polite">Nenhuma poltrona escolhida</div>
+                <label class="caixa declaro" data-declaro hidden><input type="checkbox" name="acessivel" value="true" th:checked="${acessivel}">Confirmo que alguém do grupo precisa do lugar de cadeirante ou acompanhante</label>
+                <div class="escolha" data-escolha aria-live="polite">Escolha no mapa</div>
                 <div class="total" data-total></div>
                 <button class="bt principal" type="submit" data-continuar disabled th:text="${user != null ? 'Continuar' : 'Entrar e continuar'}">Continuar</button>
             </div>

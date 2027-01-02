@@ -14,6 +14,7 @@
             <tbody><tr th:each="c : ${cinemas}">
                 <td><strong th:text="${c.nome}"></strong></td><td th:text="${c.endereco}"></td>
                 <td><div class="linha"><a class="bt claro mini" th:href="@{/admin/cinemas/editar/{id}(id=${c.id})}">Editar</a>
+                    <a class="bt claro mini" th:href="@{/admin/cinemas/{id}/lugares(id=${c.id})}">Lugares acessíveis</a>
                     <form th:action="@{/admin/cinemas/{id}/deletar(id=${c.id})}" method="post" data-confirma="Toque para confirmar"><button class="bt perigo mini" type="submit">Excluir</button></form></div></td>
             </tr></tbody>
         </table></div>

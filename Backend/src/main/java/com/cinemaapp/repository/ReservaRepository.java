@@ -1,6 +1,7 @@
 package com.cinemaapp.repository;
 
 import com.cinemaapp.models.Reserva;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -39,8 +40,19 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
     @EntityGraph(attributePaths = {"sessao", "sessao.filme", "usuario"})
     List<Reserva> findAll();
 
+    // busca em minúsculas; texto e situação vazios não filtram
     @EntityGraph(attributePaths = {"sessao", "sessao.filme", "usuario"})
-    List<Reserva> findAllByOrderByDataReservaDesc();
+    @Query("SELECT r FROM Reserva r WHERE (:busca = '' OR LOCATE(:busca, LOWER(r.usuario.nome)) > 0 "
+            + "OR LOCATE(:busca, LOWER(r.usuario.email)) > 0 OR LOCATE(:busca, LOWER(r.sessao.filme.titulo)) > 0 "
+            + "OR LOWER(r.codigoIngresso) = :busca) AND (:situacao = '' "
+            + "OR (:situacao = 'espera' AND r.status = 'PENDENTE' AND r.expiraEm > :agora) "
+            + "OR (:situacao = 'confirmada' AND r.status = 'CONFIRMADA' AND r.entradaEm IS NULL) "
+            + "OR (:situacao = 'utilizada' AND r.status = 'CONFIRMADA' AND r.entradaEm IS NOT NULL) "
+            + "OR (:situacao = 'cancelada' AND r.status = 'CANCELADA') "
+            + "OR (:situacao = 'expirada' AND (r.status = 'EXPIRADA' OR (r.status = 'PENDENTE' AND r.expiraEm <= :agora)))) "
+            + "ORDER BY r.dataReserva DESC, r.id DESC")
+    Page<Reserva> buscar(@Param("busca") String busca, @Param("situacao") String situacao,
+                         @Param("agora") LocalDateTime agora, Pageable pagina);
 
     @EntityGraph(attributePaths = {"sessao", "sessao.filme", "usuario"})
     List<Reserva> findTop10ByOrderByDataReservaDesc();
@@ -66,6 +78,10 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
     @Query("SELECT r.sessao.id, SUM(r.quantidade) FROM Reserva r WHERE r.sessao.dataHora > :agora AND " + OCUPA_ASSENTO
             + " GROUP BY r.sessao.id")
     List<Object[]> somarOcupacaoPorSessao(@Param("agora") LocalDateTime agora);
+
+    @Query("SELECT COALESCE(SUM(r.quantidade), 0) FROM Reserva r WHERE r.status = 'CONFIRMADA' "
+            + "AND r.sessao.dataHora > :agora AND r.sessao.dataHora <= :ate")
+    long contarPessoasEntre(@Param("agora") LocalDateTime agora, @Param("ate") LocalDateTime ate);
 
     @Query("SELECT f.titulo, SUM(r.valorTotal) FROM Reserva r JOIN r.sessao s JOIN s.filme f WHERE r.status = 'CONFIRMADA' "
             + "GROUP BY f.id, f.titulo ORDER BY SUM(r.valorTotal) DESC")

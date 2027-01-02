@@ -28,6 +28,10 @@ public class Filme {
     @Column(unique = true)
     private Long tmdbId;
 
+    // "pt", "en"..., segundo o TMDB; null nos filmes cadastrados à mão
+    @Column(length = 10)
+    private String idiomaOriginal;
+
     // Controla se o filme aparece no catálogo público; o gestor automático só altera
     // isto para filmes que ele mesmo importou (tmdbId != null). Fica sem "nullable = false"
     // de proposito: e uma coluna nova numa tabela que ja tem linhas, e Hibernate ddl-auto=update
@@ -86,6 +90,9 @@ public class Filme {
         if (imagem == null || imagem.isBlank()) return null;
         return imagem.startsWith("http") ? imagem : "/uploads/" + imagem;
     }
+
+    public String getIdiomaOriginal() { return idiomaOriginal; }
+    public void setIdiomaOriginal(String idiomaOriginal) { this.idiomaOriginal = idiomaOriginal; }
 
     public Long getTmdbId() { return tmdbId; }
     public void setTmdbId(Long tmdbId) { this.tmdbId = tmdbId; }

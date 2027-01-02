@@ -10,12 +10,15 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -35,11 +38,14 @@ public class ReservaService {
     private final UsuarioRepository usuarioRepository;
     private final SessaoRepository sessaoRepository;
     private final SessaoService sessaoService;
+    private final LugaresAcessiveis lugaresAcessiveis;
 
     public ReservaService(ReservaRepository reservaRepository,
                           UsuarioRepository usuarioRepository,
                           SessaoRepository sessaoRepository,
-                          SessaoService sessaoService) {
+                          SessaoService sessaoService,
+                          LugaresAcessiveis lugaresAcessiveis) {
+        this.lugaresAcessiveis = lugaresAcessiveis;
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
         this.sessaoRepository = sessaoRepository;
@@ -48,6 +54,15 @@ public class ReservaService {
 
     @Transactional
     public Reserva criarReserva(Long sessaoId, String assentosSelecionados, String emailUsuario) {
+        return criarReserva(sessaoId, assentosSelecionados, emailUsuario, false);
+    }
+
+    /**
+     * @param declaraPrecisar a pessoa confirmou que alguém do grupo precisa dos lugares de cadeirante
+     *                        ou acompanhante. Só autoriza a reserva: não é guardado em lugar nenhum.
+     */
+    @Transactional
+    public Reserva criarReserva(Long sessaoId, String assentosSelecionados, String emailUsuario, boolean declaraPrecisar) {
         Usuario usuario = usuarioRepository.findByEmail(emailUsuario)
                 .orElseThrow(() -> new RuntimeException("Usuário não encontrado"));
 
@@ -84,6 +99,16 @@ public class ReservaService {
             }
         }
 
+        if (!declaraPrecisar) {
+            Map<String, String> acessiveis = lugaresAcessiveis.daSessao(sessao);
+            for (String assento : assentos) {
+                if (acessiveis.containsKey(assento)) {
+                    throw new RuntimeException("O lugar " + assento + " é para " + acessiveis.get(assento)
+                            + ". Para reservá-lo, confirme que alguém do grupo precisa dele.");
+                }
+            }
+        }
+
         int quantidade = assentos.size();
         BigDecimal valorTotal = preco.multiply(BigDecimal.valueOf(quantidade));
 
@@ -114,8 +139,10 @@ public class ReservaService {
         return reservaRepository.findAtivasByUsuarioId(usuario.getId(), LocalDateTime.now());
     }
 
-    public List<Reserva> findAll() {
-        return reservaRepository.findAllByOrderByDataReservaDesc();
+    /** Reservas mais recentes primeiro, 25 por página. */
+    public Page<Reserva> buscar(String busca, String situacao, int pagina) {
+        return reservaRepository.buscar(busca.strip().toLowerCase(), situacao, LocalDateTime.now(),
+                PageRequest.of(Math.max(0, pagina - 1), 25));
     }
 
     public List<Reserva> findRecentes() {
@@ -128,6 +155,7 @@ public class ReservaService {
         if (!reserva.isCancelavel()) {
             throw new RuntimeException(reserva.getEntradaEm() != null
                     ? "Este ingresso já foi usado e não pode ser cancelado."
+                    : reserva.isConfirmada() ? "A sessão já começou e o ingresso não pode mais ser cancelado."
                     : "Esta reserva não está mais ativa.");
         }
         reserva.setStatus(CANCELADA);

@@ -9,6 +9,11 @@
     <section class="faixa"><div class="miolo pilha">
         <th:block th:replace="~{fragments/partes :: avisos}"></th:block>
         <div class="linha entre"><h1 th:text="${titulo != null ? titulo : 'Meus ingressos'}">Meus ingressos</h1><a class="bt" href="/filmes#programacao">Ver programação</a></div>
+        <form th:if="${paginas != null}" class="linha" method="get" action="/admin/reservas" role="search">
+            <input class="cresce curto" type="search" name="busca" placeholder="Nome, email, filme ou código" aria-label="Buscar reservas" th:value="${busca}">
+            <select class="cresce situacao" name="situacao" aria-label="Situação" data-envia><option value="">Todas as situações</option>
+                <option th:each="s : ${ {'espera','confirmada','utilizada','cancelada','expirada'} }" th:value="${s}" th:selected="${s == situacao}" th:text="${s == 'espera' ? 'Aguardando pagamento' : #strings.capitalize(s)}"></option></select>
+            <button class="bt" type="submit">Buscar</button></form>
         <th:block th:if="${!reservas.empty}"><div class="rolar"><table class="cartoes">
             <thead><tr><th scope="col" th:if="${mostrarUsuario}">Cliente</th><th scope="col">Filme</th><th scope="col">Sessão</th><th scope="col">Poltronas</th><th scope="col">Total</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead>
             <tbody><tr th:each="r : ${reservas}">
@@ -25,7 +30,26 @@
                 </div></td>
             </tr></tbody>
         </table></div></th:block>
-        <div th:if="${reservas.empty}" class="vazio"><h2>Nenhum ingresso por aqui</h2><p>Escolha um filme e veja a sala da sua poltrona antes de comprar.</p></div>
+        <nav th:if="${paginas != null and paginas.totalPages > 1}" class="linha entre" aria-label="Páginas">
+            <a th:if="${paginas.hasPrevious()}" class="bt claro mini" rel="prev" th:href="@{/admin/reservas(busca=${busca},situacao=${situacao},pagina=${paginas.number})}">Mais recentes</a>
+            <span th:text="${'Página ' + (paginas.number + 1) + ' de ' + paginas.totalPages + ', ' + paginas.totalElements + ' reservas'}"></span>
+            <a th:if="${paginas.hasNext()}" class="bt claro mini" rel="next" th:href="@{/admin/reservas(busca=${busca},situacao=${situacao},pagina=${paginas.number + 2})}">Mais antigas</a>
+        </nav>
+        <div th:if="${reservas.empty and paginas != null}" class="vazio"><h2>Nenhuma reserva encontrada</h2><a class="bt" href="/admin/reservas">Ver todas</a></div>
+        <div th:if="${reservas.empty and paginas == null}" class="vazio"><h2>Nenhum ingresso por aqui</h2><p>Escolha um filme e veja a sala da sua poltrona antes de comprar.</p></div>
+        <div class="pilha" th:if="${passadas != null and !passadas.empty}">
+            <h2>Já passaram</h2>
+            <div class="rolar"><table class="cartoes">
+                <thead><tr><th scope="col">Filme</th><th scope="col">Sessão</th><th scope="col">Poltronas</th><th scope="col">Situação</th><th scope="col">Sua nota</th></tr></thead>
+                <tbody><tr th:each="r : ${passadas}">
+                    <td><strong th:text="${r.sessao.filme.titulo}"></strong></td>
+                    <td th:text="${#temporals.format(r.sessao.dataHora, 'dd/MM/yyyy HH:mm') + ', ' + r.sessao.sala}"></td>
+                    <td th:text="${r.poltronas}"></td>
+                    <td><span th:class="${r.classeSituacao}" th:text="${r.situacao}"></span></td>
+                    <td><th:block th:if="${r.assistida}"><div th:replace="~{fragments/partes :: estrelas(${r.id}, ${notas.get(r.sessao.filme.id)})}"></div></th:block><span th:unless="${r.assistida}" class="fraco">Ingresso não usado</span></td>
+                </tr></tbody>
+            </table></div>
+        </div>
     </div></section>
 </main>
 </body>

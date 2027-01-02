@@ -1,0 +1,7 @@
+{
+  "name": "cinemaapp-e2e",
+  "private": true,
+  "description": "Testes no navegador. O app precisa estar no ar em BASE_URL (padrão http://localhost:8080).",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.63.0" }
+}

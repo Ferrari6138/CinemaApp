@@ -4,11 +4,12 @@ import com.cinemaapp.models.Usuario;
 import com.cinemaapp.repository.ReservaRepository;
 import com.cinemaapp.repository.UsuarioRepository;
 import com.cinemaapp.security.LoginsAtivos;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /** Ações de administradores sobre as contas de outros usuários. */
@@ -26,8 +27,9 @@ public class UsuarioAdminService {
         this.logins = logins;
     }
 
-    public List<Usuario> buscar(String q) {
-        return usuarioRepository.search(q == null ? "" : q.trim());
+    /** Usuários em ordem alfabética, 25 por página. */
+    public Page<Usuario> buscar(String q, int pagina) {
+        return usuarioRepository.search(q == null ? "" : q.trim(), PageRequest.of(Math.max(0, pagina - 1), 25));
     }
 
     public Map<Long, Long> reservasConfirmadasPorUsuario() {
